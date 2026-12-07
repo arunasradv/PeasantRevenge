@@ -3338,7 +3338,7 @@ namespace PeasantRevenge
             if (victim != Hero.MainHero)
             {
                 MBInformationManager.ShowSceneNotification(HeroExecutionSceneNotificationData.CreateForInformingPlayer(
-                    executioner, victim, SceneNotificationData.RelevantContextType.Map));
+                    executioner, victim, CampaignTime.Now, SceneNotificationData.RelevantContextType.Map));
                 KillCharacterAction.ApplyByExecution(victim, executioner, true, true);
             }
             else

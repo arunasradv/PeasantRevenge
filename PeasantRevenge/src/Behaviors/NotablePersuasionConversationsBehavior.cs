@@ -526,7 +526,7 @@ namespace PeasantRevenge
         {
             OnLordExecuteRevengerAfterOrBeforeQuest(Hero.MainHero);
             OnHeroChopNotableHeadConsequence(Hero.MainHero, Hero.OneToOneConversationHero);
-            MBInformationManager.ShowSceneNotification(HeroExecutionSceneNotificationData.CreateForInformingPlayer(Hero.MainHero, Hero.OneToOneConversationHero, SceneNotificationData.RelevantContextType.Map));
+            MBInformationManager.ShowSceneNotification(HeroExecutionSceneNotificationData.CreateForInformingPlayer(Hero.MainHero, Hero.OneToOneConversationHero, CampaignTime.Now, SceneNotificationData.RelevantContextType.Map));
             KillCharacterAction.ApplyByExecution(Hero.OneToOneConversationHero, Hero.MainHero, true, false);
         }
 
@@ -536,7 +536,7 @@ namespace PeasantRevenge
             {
                 OnLordExecuteRevengerAfterOrBeforeQuest(hero);
                 OnHeroChopNotableHeadConsequence(hero, Hero.OneToOneConversationHero);
-                MBInformationManager.ShowSceneNotification(HeroExecutionSceneNotificationData.CreateForInformingPlayer(hero, Hero.OneToOneConversationHero, SceneNotificationData.RelevantContextType.Map));
+                MBInformationManager.ShowSceneNotification(HeroExecutionSceneNotificationData.CreateForInformingPlayer(hero, Hero.OneToOneConversationHero, CampaignTime.Now, SceneNotificationData.RelevantContextType.Map));
                 KillCharacterAction.ApplyByExecution(Hero.OneToOneConversationHero, hero, true, false);
 
             }
