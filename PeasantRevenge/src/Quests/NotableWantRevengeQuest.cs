@@ -3845,6 +3845,7 @@ namespace PeasantRevenge
 
             lock (_revengerClan)
             {
+                _revengerClan.ChangeClanName(clanName, clanName);
                 _revengerClan.Culture = culture;
                 _revengerClan.Banner = new Banner(revenger_banners[flag_symbol_index]);
                 _revengerClan.SetInitialHomeSettlement(village_settlement);
