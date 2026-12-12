@@ -13,7 +13,7 @@ namespace PeasantRevenge
 #pragma warning disable IDE1006 // Naming Styles
     public class PeasantRevengeConfiguration
     {
-        public int CfgVersion = 28;
+        public int CfgVersion = 29;
         public bool enableRevengerMobileParty = true; //When party is enabled, the peasant cancels the quests after game load.
         public bool enableHelpNeutralVillageAndDeclareWarToAttackerMenu = true;
         public int ReparationsScaleToSettlementHearts = 30;
@@ -140,6 +140,9 @@ namespace PeasantRevenge
             public List<TraitAndValue> AccuseNotableTraitsForOption0;
             public List<TraitAndValue> AccuseNotableTraitsForOption1;
             public List<TraitAndValue> AccuseNotableTraitsForOption2;
+            public List<TraitAndValue> PlayerProofTraitsForOption0;
+            public List<TraitAndValue> PlayerProofTraitsForOption1;
+            public List<TraitAndValue> PlayerProofTraitsForOption2;
             public List<RelationsPerTraits> lastWordsIdPRev0149;
             public List<RelationsPerTraits> lastWordsIdPRev0150;
             public List<RelationsPerTraits> lastWordsIdPRev0151;
@@ -210,6 +213,9 @@ namespace PeasantRevenge
                 default_lastWordsIdPRev0155();
                 default_lastWordsIdPRev0156();
                 default_lastWordsIdPRev0168();
+                default_PlayerProofTraitsForOption0();
+                default_PlayerProofTraitsForOption1();
+                default_PlayerProofTraitsForOption2();
             }
 
             public void default_partyLordLetNotableToKillTheCriminalEvenIfOtherConditionsDoNotLet()
@@ -527,6 +533,45 @@ namespace PeasantRevenge
             public void default_AccuseNotableTraitsForOption2()
             {
                 AccuseNotableTraitsForOption2 =
+                   new List<TraitAndValue>
+                   {
+                        new TraitAndValue { trait = "Mercy", value = 0},
+                        new TraitAndValue { trait = "Honor", value = 1},
+                        new TraitAndValue { trait = "Calculating", value = 0},
+                        new TraitAndValue { trait = "Valor", value = -1},
+                        new TraitAndValue { trait = "Generosity", value = 1}
+                   };
+            }
+
+            public void default_PlayerProofTraitsForOption0()
+            {
+                PlayerProofTraitsForOption0 =
+                   new List<TraitAndValue>
+                   {
+                        new TraitAndValue { trait = "Mercy", value = 0},
+                        new TraitAndValue { trait = "Honor", value = 1},
+                        new TraitAndValue { trait = "Calculating", value = 1},
+                        new TraitAndValue { trait = "Valor", value = -1},
+                        new TraitAndValue { trait = "Generosity", value = 1}
+                   };
+            }
+
+            public void default_PlayerProofTraitsForOption1()
+            {
+                PlayerProofTraitsForOption1 =
+                   new List<TraitAndValue>
+                   {
+                        new TraitAndValue { trait = "Mercy", value = 1},
+                        new TraitAndValue { trait = "Honor", value = -1},
+                        new TraitAndValue { trait = "Calculating", value = 0},
+                        new TraitAndValue { trait = "Valor", value = -1},
+                        new TraitAndValue { trait = "Generosity", value = 0}
+                   };
+            }
+
+            public void default_PlayerProofTraitsForOption2()
+            {
+                PlayerProofTraitsForOption2 =
                    new List<TraitAndValue>
                    {
                         new TraitAndValue { trait = "Mercy", value = 0},

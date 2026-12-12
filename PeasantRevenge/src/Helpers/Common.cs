@@ -99,7 +99,9 @@ namespace PeasantRevenge
             accused_hero_paid,
             ransom_paid_to_party,
             ransom_not_paid_to_party,
-            cancelled
+            cancelled,
+            criminal_has_proof_failed,
+            criminal_has_proof_success
         }
 
         private static bool IsModuleVersionOlder(ApplicationVersion module_version, ApplicationVersion compare)
@@ -657,6 +659,18 @@ namespace PeasantRevenge
                             return _cfg.values.ai.AccuseNotableTraitsForOption1;
                         case 2:
                             return _cfg.values.ai.AccuseNotableTraitsForOption2;
+                        default:
+                            return null;
+                    }
+                case 3:
+                    switch (option)
+                    {
+                        case 0:
+                            return _cfg.values.ai.PlayerProofTraitsForOption0;
+                        case 1:
+                            return _cfg.values.ai.PlayerProofTraitsForOption1;
+                        case 2:
+                            return _cfg.values.ai.PlayerProofTraitsForOption2;
                         default:
                             return null;
                     }

@@ -40,8 +40,13 @@ namespace PeasantRevenge
         private CampaignTime _questGiverTravelStart;
 
         [SaveableField(5)]
-        private Hero _accusedHeroByTargetHero; // Hero who got accused of the crime by _targetHero       
+        private Hero _accusedHeroByTargetHero; // Hero who got accused of the crime by _targetHero   
 
+        [SaveableField(6)]
+        MobileParty _revengerParty; // Party of the quest giver (does not contain the noble) who is traveling to the target hero     
+
+        [SaveableField(7)]
+        Clan _revengerClan; // Clan of the quest giver (does not contain the noble) who is traveling to the target hero
         List<event_status> _status = new List<event_status>();
         //private event_status pr_event_status = event_status.none;
 
@@ -55,12 +60,14 @@ namespace PeasantRevenge
         protected DialogFlow NotCapturedRaiderDialogFlow;
         protected DialogFlow PlayerAccuseHeroPersuasionDialogFlow;
         protected DialogFlow PlayerDiscussRevengerDemandsDialogFlow;
+        protected DialogFlow PlayerDiscussNotGuiltyProofDialogFlow;
 
         public NotableWantRevengeQuest(string questId, Hero questGiver, CampaignTime duration, int rewardGold,
             Settlement targetSettlement, Hero targetRaider) : base(questId, questGiver, duration, rewardGold)
         {
             this._targetSettlement = targetSettlement;
             this._targetHero = targetRaider;
+            this._revengerParty = CreateNotableAssistantParty(base.QuestGiver);
             base.AddTrackedObject(base.QuestGiver);
             this.SetDialogs();
             base.InitializeQuestOnCreation();
@@ -120,6 +127,18 @@ namespace PeasantRevenge
             if (quest == this)
             {
                 _disband_quest_giver_party();
+                if (_revengerParty != null)
+                {
+                    DestroyPartyAction.ApplyForDisbanding(
+                        _revengerParty,
+                        _revengerParty.HomeSettlement);
+                }
+
+                if (_revengerClan != null)
+                {
+                    DestroyClanAction.Apply(_revengerClan);
+                    _revengerClan = null;
+                }
             }
         }
 
@@ -246,6 +265,21 @@ namespace PeasantRevenge
             get { return new TextObject("{=*}Revenger completed the quest."); }
         }
 
+        protected TextObject IssuePartialSuccessText
+        {
+            get { return new TextObject("{=*}You succeeded in proving your case."); }
+        }
+
+        protected TextObject IssuePartialFailText
+        {
+            get { return new TextObject("{=*}You failed to prove your case."); }
+        }
+
+        protected TextObject IssueProofAskedText
+        {
+            get { return new TextObject("{=*}{HERO.LINK} asked you to prove your innocence."); }
+        }
+
         public static bool HeroIsPlayersPrisoner(Hero hero)
         {
             if (hero == null)
@@ -279,15 +313,21 @@ namespace PeasantRevenge
 
         private void RevengerTravelStartCounter()
         {
-            _questGiverTravelStart = CampaignTime.HoursFromNow(10f); // TODO: Make travel start day dependant on how far raider has been captured from settlement.                
-            base.AddLog(IssueOwnerTravelStartLogText);
+            _questGiverTravelStart = CampaignTime.HoursFromNow(10f); // TODO: Make travel start day dependant on how far raider has been captured from settlement. 
+            if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelStartLogText))
+            {
+                base.AddLog(IssueOwnerTravelStartLogText);
+            }
         }
 
         private void RevengerStopTraveling()
         {
             if (base.QuestGiver.PartyBelongedTo != null)
             {
-                base.AddLog(IssueOwnerTravelReturningLogText);
+                if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelReturningLogText))
+                {
+                    base.AddLog(IssueOwnerTravelReturningLogText);
+                }
                 base.QuestGiver.PartyBelongedTo.IgnoreForHours(2f);
                 base.QuestGiver.PartyBelongedTo.SetMoveGoToSettlement(_targetSettlement, MobileParty.NavigationType.Default, false);
             }
@@ -341,7 +381,10 @@ namespace PeasantRevenge
                     if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                     {
                         CreateNotableParty().SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
-                        base.AddLog(IssueOwnerTravelingLogText);
+                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
+                        {
+                            base.AddLog(IssueOwnerTravelingLogText);
+                        }
                     }
                 }
                 else if (this.QuestGiver.PartyBelongedTo != null)
@@ -369,6 +412,10 @@ namespace PeasantRevenge
                             if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                             { // Remember to Add new task after dialogue is completed.
                                 _start_conversation(Hero.MainHero, this._targetHero.PartyBelongedToAsPrisoner.LeaderHero);
+                            }
+                            else if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
+                            {
+                                RevengerStopTraveling();
                             }
                         }
                         else // Target hero is AI and is other AI prisoner.
@@ -1113,6 +1160,15 @@ namespace PeasantRevenge
             CfgParser.hero_trait_list_condition(base.QuestGiver, _cfg.values.peasantRevengerExcludeTrait, out string parseerror));
         }
 
+        private bool _hero_beleave_the_peasant_is_right_condition(Hero hero, Hero targetRaider, Hero peasant)
+        {
+            bool peasant_is_right =
+            CheckConditions(hero, peasant, _cfg.values.ai.lordTraitsApprovePeasantsPower) ||
+            hero.IsFriend(peasant);
+
+            return peasant_is_right;
+        }
+
         private bool CapturerPartyLeaderDialogCondition()
         {
             bool can_party_leader_start_dialogue = (Hero.OneToOneConversationHero != null &&
@@ -1274,6 +1330,8 @@ namespace PeasantRevenge
             Campaign.Current.ConversationManager.AddDialogFlow(PlayerAccuseHeroPersuasionDialogFlow, this);
             GetNotCapturedRaiderDialogFlow();
             Campaign.Current.ConversationManager.AddDialogFlow(NotCapturedRaiderDialogFlow, this);
+            GetPlayerDiscussNotGuiltyProofDialogFlow();
+            Campaign.Current.ConversationManager.AddDialogFlow(PlayerDiscussNotGuiltyProofDialogFlow, this);
 
             /*todo: need the reward for the quest.*/
             this.OfferDialogFlow = DialogFlow.CreateDialogFlow("issue_classic_quest_start", 100);
@@ -2139,10 +2197,11 @@ namespace PeasantRevenge
 
 
         /// <summary>
-        /// When player is captured by other AI, and hero start dialogue, because questGiver party arrive to execute the revenge.          
+        /// When player is captured by other AI, and hero start dialogue, because questGiver party arrive to execute the revenge.
+        /// Initial options:          
         /// - Pay
         /// - Not Pay (AI hero may let player live)
-        /// - Other AI pays the reparation  // TODO: Need persuation
+        /// - Other AI pays the reparation  // TODO: Need persuation. TODO: Fix Dialog is set inccorrectly.
         /// * Blame other AI prisoner (persuade the AI hero?)                        TODO: persuade the lord "player is not the criminal"
         ///     * Mobile party hero who captured the criminal is checking if the acussation is valid one.The mobile party hero will:
         ///         * Agree with acussation without questions asked (has traits and relations, and situation of clans involved agree)
@@ -2152,6 +2211,19 @@ namespace PeasantRevenge
         ///         * Target hero blame accused hero relations with raided notable.
         ///         * Target hero blame the clan/kingdom decision.
         ///         * Try sound convincing.
+        ///     * If there is no valid acussation hero, then player will try to proof the innocence. //TODO: Finish persuasion options.
+        ///         - Party leader does not believe the player, and move to initial dialog options.
+        ///         - Party leader ask for proof of player's innocense.
+        ///             - Player confirms that he has proof.
+        ///                 * Persuade the party leader.
+        ///                     * The party leader refuse persuasion, if the status has proof failed state.
+        ///                     * The party leader is persuaded - player do not need to pay or be executed.
+        ///                     * The party leader is not persuaded - player need to pay or be executed.
+        ///             - Player says he does not have proof.
+        ///                 - Party leader denies the revenge anyway without proof.
+        ///                 - Party leader do not allow the player to leave without proof. Returning to initial dialog options.
+        /// 
+        ///         
         /// * Cannot accept to kill because blamed or criminal due to conflict.      TODO: all  // TODO: Need persuation
         /// * Return to previous meniu (after not confirmed blame, not succesfull barter)
         /// </summary>
@@ -2249,7 +2321,11 @@ namespace PeasantRevenge
              "peasant_revenge_discuss_pr_demands_pl_options_pl_blame",
              "peasant_revenge_discuss_pr_demands_pl_options",
              "peasant_revenge_discuss_pr_demands_pl_blame_ask_options",
-             "{=*}I'm not a criminal...", () => { return this.CapturerPartyLeaderDialogCondition(); }, null, this, 100, null);
+             "{=*}I'm not a criminal...",
+             () => { return this.CapturerPartyLeaderDialogCondition(); },
+             null, this, 100,
+             new ConversationSentence.OnClickableConditionDelegate(this.peasant_revenge_criminal_can_blame_clickable_condition),
+             null, null);
 
             PlayerDiscussRevengerDemandsDialogFlow.AddDialogLine(
             "peasant_revenge_discuss_pr_demands_pl_blame_ask_options_start",
@@ -2348,14 +2424,78 @@ namespace PeasantRevenge
            },
            this, 100, null, null);
 
+            // Player does not have anybody to blame.
             PlayerDiscussRevengerDemandsDialogFlow.AddPlayerLine(
              "peasant_revenge_discuss_pr_demands_pl_options_pl_blame_n",
              "peasant_revenge_discuss_pr_demands_pl_blame_options",
-             "peasant_revenge_discuss_pr_demands_pl_options",
-             "{=*}I will find out soon.", () => { return this.CapturerPartyLeaderDialogCondition(); }, null, this, 100, null);
+             "peasant_revenge_discuss_pr_demands_party_options",
+             "{=*}I don't know. But it is not me.", () => { return this.CapturerPartyLeaderDialogCondition(); }, () =>
+             {
+                 while (_status.Remove(event_status.criminal_has_proof_failed)) ;
+                 while (_status.Remove(event_status.criminal_has_proof_success)) ;
+             }, this, 100, null);
 
+            // Party leader asks again , because does not believe the player. Player can go back to previous menu.
+            PlayerDiscussRevengerDemandsDialogFlow.AddDialogLine(
+            "peasant_revenge_discuss_pr_demands_party_options_start",
+            "peasant_revenge_discuss_pr_demands_party_options",
+            "peasant_revenge_discuss_pr_demands_pl_options",
+            "{=*}The peasant says it is you, and I beleave him.[ib:closed][if:convo_thinking]",
+            () => { return _hero_beleave_the_peasant_is_right_condition(Hero.OneToOneConversationHero, this._targetHero, base.QuestGiver); },
+            () => { _status.Add(event_status.criminal_has_proof_failed); }, this, 100, null, null, null);
 
+            // Party leader doubt the peasant.
+            PlayerDiscussRevengerDemandsDialogFlow.AddDialogLine(
+            "peasant_revenge_discuss_pr_demands_party_options_start",
+            "peasant_revenge_discuss_pr_demands_party_options",
+            "peasant_revenge_discuss_pr_demands_pl_proof_options",
+            "{=*}I doubt the peasant says, do you have any proof?[if:convo_mocking_aristocratic]",
+            () => { return !_hero_beleave_the_peasant_is_right_condition(Hero.OneToOneConversationHero, this._targetHero, base.QuestGiver); },
+            () =>
+            {
 
+            }, this, 100, null, null, null);
+
+            // Player does not have any proof. Party leader will decide, if it is enough to let the player free.
+            PlayerDiscussRevengerDemandsDialogFlow.AddPlayerLine(
+             "peasant_revenge_discuss_pr_demands_pl_proof_options_0",
+             "peasant_revenge_discuss_pr_demands_pl_proof_options",
+             "peasant_revenge_discuss_pr_demands_pl_proof_none",
+             "{=*}No. I don't have any.", () => { return true; }, null, this, 100, null);
+            //Player starts persuasion to convince the party leader that the player is not the criminal.  //TODO: FINISH THE PERSUASION DIALOG FLOW
+            PlayerDiscussRevengerDemandsDialogFlow.AddPlayerLine(
+             "peasant_revenge_discuss_pr_demands_pl_proof_options_1",
+             "peasant_revenge_discuss_pr_demands_pl_proof_options",
+             "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start",
+             "{=*}Yes!", () =>
+             {
+                 return true;
+             }, () => { peasant_revenge_player_has_proof_consequence(); }, this, 100, null);
+
+            //The Party leader ignore the peasant anyway without proof.
+            PlayerDiscussRevengerDemandsDialogFlow.AddDialogLine(
+           "peasant_revenge_discuss_pr_demands_pl_proof_none_0",
+           "peasant_revenge_discuss_pr_demands_pl_proof_none",
+           "close_window",
+           "{=*}Anyway the peasant's opinion does not matter.[if:convo_approving]",
+           () => { return (CheckConditions(Hero.OneToOneConversationHero, QuestGiver, _cfg.values.ai.lordTraitsApprovePeasantsPower) == false); },
+           () =>
+           {
+               _status.Add(event_status.criminal_has_proof_success);
+               TextObject text = IssueProofAskedText;
+               StringHelpers.SetCharacterProperties("HERO", Hero.OneToOneConversationHero.CharacterObject, text);
+               base.AddLog(text);
+               base.AddLog(IssuePartialSuccessText);
+           },
+             this, 100, null, null, null);
+            // The party leader does not get the proof.
+            PlayerDiscussRevengerDemandsDialogFlow.AddDialogLine(
+           "peasant_revenge_discuss_pr_demands_pl_proof_none_1",
+           "peasant_revenge_discuss_pr_demands_pl_proof_none",
+           "peasant_revenge_discuss_pr_demands_pl_options",
+           "{=*}So unfortunate! Lets discuss other options.[if:convo_confused_annoyed]",
+           () => { return CheckConditions(Hero.OneToOneConversationHero, QuestGiver, _cfg.values.ai.lordTraitsApprovePeasantsPower); },
+           () => { _status.Add(event_status.criminal_has_proof_failed); }, this, 100, null, null, null);
 
 
             #region END
@@ -2428,6 +2568,210 @@ namespace PeasantRevenge
 
 
         }
+        #endregion
+
+        #region player discuss the proof of the innocence of the player
+
+        private void GetPlayerDiscussNotGuiltyProofDialogFlow()
+        {
+            PlayerDiscussNotGuiltyProofDialogFlow = DialogFlow.CreateDialogFlow("peasant_revenge_discuss_pr_demands_pl_proof_persuade_start", 125);
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_started",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start_reservation",
+                "{=!}{PARTY_LEADER_START_PERSUASION_LINE}",
+                new ConversationSentence.OnConditionDelegate(this.persuasion_start_proof_on_condition),
+                new ConversationSentence.OnConsequenceDelegate(this.persuasion_start_proof_on_consequence),
+                this, 100, null, null, null);
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+               "peasant_revenge_discuss_pr_demands_pl_proof_persuade_rejected",
+               "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start_reservation",
+               "close_window",
+               "{=!}{TRY_LATER_PERSUASION_LINE}",
+               new ConversationSentence.OnConditionDelegate(this.peasant_revenge_discuss_pr_demands_pl_proof_persuade_rejected_on_condition),
+               () =>
+               {
+                   this.proof_persuade_rejected_on_consequence();
+                   leave_encounter_and_mission();
+               },
+               this, 100, null,
+               new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsMainHero),
+               new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsPlayersCapturerHero));
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_failed",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start_reservation",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_ended",
+                "{=!}{FAILED_PERSUASION_LINE}",
+                new ConversationSentence.OnConditionDelegate(this.persuasion_failed_on_condition),
+                new ConversationSentence.OnConsequenceDelegate(this.proof_persuade_failed_on_consequence),
+                this, 100, null,
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsMainHero),
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsPlayersCapturerHero));
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_success",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start_reservation",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_ended",
+                "{=PRev0128}You're right.",
+                new ConversationSentence.OnConditionDelegate(ConversationManager.GetPersuasionProgressSatisfied),
+                new ConversationSentence.OnConsequenceDelegate(this.proof_persuade_success_on_consequence),
+                this, int.MaxValue, null,
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsMainHero),
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsPlayersCapturerHero));
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_attempt",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start_reservation",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option",
+                "{=*}So, what do you have to say in your defense?[if:convo_mocking_teasing]",
+                () => { return persuade_not_failed_on_condition(); },
+                null, this, 10, null, null, null);
+
+            #region options
+
+            PlayerAccuseHeroPersuasionDialogFlow.AddPlayerLine(
+               "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_0",
+               "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option",
+               "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_response",
+               "{=!}{REVENGER_PERSUADE_OPTION_0}",
+               () => { return this.persuasion_select_option_i_on_condition(0); },
+               () => { persuasion_select_option_i_on_consequence(0, true); },
+               this, 100,
+               (out TextObject hintText) => { return this.persuasion_clickable_option_i_on_condition(0, out hintText); },
+               () => { return this.persuasion_setup_option_i(0); },
+               new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsMainHero),
+               new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsPlayersCapturerHero));
+
+            PlayerAccuseHeroPersuasionDialogFlow.AddPlayerLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_1",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_response",
+                "{=!}{REVENGER_PERSUADE_OPTION_1}",
+                () => { return this.persuasion_select_option_i_on_condition(1); },
+                () => { persuasion_select_option_i_on_consequence(1, true); },
+                 this, 100,
+                (out TextObject hintText) => { return this.persuasion_clickable_option_i_on_condition(1, out hintText); },
+                () => { return this.persuasion_setup_option_i(1); },
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsMainHero),
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsPlayersCapturerHero));
+
+            PlayerAccuseHeroPersuasionDialogFlow.AddPlayerLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_2",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_response",
+                "{=!}{REVENGER_PERSUADE_OPTION_2}",
+                () => { return this.persuasion_select_option_i_on_condition(2); },
+                () => { persuasion_select_option_i_on_consequence(2, true); },
+                this, 100,
+                (out TextObject hintText) => { return this.persuasion_clickable_option_i_on_condition(2, out hintText); },
+                () => { return this.persuasion_setup_option_i(2); },
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsMainHero),
+                new ConversationSentence.OnMultipleConversationConsequenceDelegate(this.IsPlayersCapturerHero));
+
+            #endregion
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_reaction",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_select_option_response",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_start_reservation",
+                "{=*}{PERSUASION_REACTION}",
+                new ConversationSentence.OnConditionDelegate(this.persuasion_selected_option_response_on_condition),
+                new ConversationSentence.OnConsequenceDelegate(this.persuasion_selected_option_response_on_consequence),
+                this, 100, null, null, null);
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_ended_success",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_ended",
+                "close_window",
+                "{=*}{PROOF_PERSUASION_REACTION}",
+                () =>
+                {
+                    MBTextManager.SetTextVariable("PROOF_PERSUASION_REACTION", new TextObject("{=*}I agree.[if:convo_approving]"), false);
+                    return _status.Contains(event_status.criminal_has_proof_success);
+                },
+                null, this, 100, null, null, null);
+
+            PlayerDiscussNotGuiltyProofDialogFlow.AddDialogLine(
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_ended_failed",
+                "peasant_revenge_discuss_pr_demands_pl_proof_persuade_ended",
+                "peasant_revenge_discuss_pr_demands_pl_options",
+                "{=*}{PROOF_PERSUASION_REACTION}",
+                () =>
+                {
+                    MBTextManager.SetTextVariable("PROOF_PERSUASION_REACTION", new TextObject("{=*}I disagree.[if:convo_grave]"), false);
+                    return _status.Contains(event_status.criminal_has_proof_failed);
+                },
+                null, this, 100, null, null, null);
+        }
+
+        private void proof_persuade_success_on_consequence()
+        {
+            _status.Add(event_status.criminal_has_proof_success);
+            TextObject text = IssueProofAskedText;
+            StringHelpers.SetCharacterProperties("HERO", Hero.OneToOneConversationHero.CharacterObject, text);
+            base.AddLog(text);
+            base.AddLog(IssuePartialSuccessText);
+            ConversationManager.EndPersuasion();
+        }
+
+        private void proof_persuade_failed_on_consequence()
+        {
+            _status.Add(event_status.criminal_has_proof_failed);
+            TextObject text = IssueProofAskedText;
+            StringHelpers.SetCharacterProperties("HERO", Hero.OneToOneConversationHero.CharacterObject, text);
+            base.AddLog(text);
+            base.AddLog(IssuePartialFailText);
+            ConversationManager.EndPersuasion();
+        }
+
+        private void proof_persuade_rejected_on_consequence()
+        {
+            _status.Add(event_status.criminal_has_proof_failed);
+            ConversationManager.EndPersuasion();
+        }
+
+        private bool peasant_revenge_discuss_pr_demands_pl_proof_persuade_refuse_on_condition()
+        {
+            return _status.Contains(event_status.criminal_has_proof_failed);   // TODO: Add correct reasons for refusal here.
+        }
+
+        private bool peasant_revenge_discuss_pr_demands_pl_proof_persuade_rejected_on_condition()
+        {
+            if (peasant_revenge_discuss_pr_demands_pl_proof_persuade_refuse_on_condition())
+            {
+                MBTextManager.SetTextVariable("TRY_LATER_PERSUASION_LINE", this._task.TryLaterLine, false);
+                return true;
+            }
+            return false;
+        }
+
+        private bool persuasion_start_proof_on_condition()
+        {
+            if (this._task.Options.Count > 0)
+            {
+                TextObject textObject = new TextObject("{=*}{COMMENT_LINE}", null);
+                textObject.SetTextVariable("COMMENT_LINE", new TextObject("{=*}I'm listening.[ib:normal][if:convo_calm_friendly]", null));
+                MBTextManager.SetTextVariable("PARTY_LEADER_START_PERSUASION_LINE", textObject, false);
+                return true;
+            }
+            return false;
+        }
+
+        private void persuasion_start_proof_on_consequence()
+        {
+            ConversationManager.StartPersuasion(1f, 1f, 0f, 1f, 1f, 0f, PersuasionDifficulty.Hard);
+        }
+
+        private void peasant_revenge_player_has_proof_consequence()
+        {
+            _task = GetPersuasionTask(1);
+            _task.UnblockAllOptions();
+        }
+
+
         #endregion
 
         #region player accuse hero persuation
@@ -2600,6 +2944,21 @@ namespace PeasantRevenge
             return false;
         }
 
+        private void persuasion_select_option_i_on_consequence(int option_index, bool blockaAllOptions)
+        {
+            if (this._task.Options.Count > 0)
+            {
+                if (blockaAllOptions)
+                {
+                    this._task.BlockAllOptions();
+                }
+                else
+                {
+                    this._task.Options[option_index].BlockTheOption(true);
+                }
+            }
+        }
+
         private void persuasion_select_option_i_on_consequence(int option_index)
         {
             if (this._task.Options.Count > 0)
@@ -2682,10 +3041,10 @@ namespace PeasantRevenge
         /// </summary>
         private void peasant_revenge_player_accuse_hero_consequence()
         {
-            int task_index = 0;
-            _task = GetPersuasionTask(task_index);
+            _task = GetPersuasionTask(0);
             _task.UnblockAllOptions();
         }
+
 
         private TextObject GetAccuseLineByRelations(Hero hero, Hero accusedhero, Hero accuser)
         {
@@ -2819,6 +3178,22 @@ namespace PeasantRevenge
                         GetPersuationArgumentStrength(Hero.OneToOneConversationHero.CharacterObject, testtraits),
                         false, GetAccuseLineByTrait(Hero.OneToOneConversationHero, DefaultTraits.Calculating), null, false, false, false);
                 persuasionTask.AddOptionToTask(option4);
+            }
+            else if (task_index == 1)
+            {
+                //TODO: check traits configurration in cfg.
+                PersuasionOptionArgs option0 = new PersuasionOptionArgs(DefaultSkills.Steward, DefaultTraits.Trader, TraitEffect.Positive,
+                    GetPersuationArgumentStrength(Hero.OneToOneConversationHero.CharacterObject, GetTraitsAndValuesByTaskAndOption(3, 0)),
+                    false, new TextObject("{=*}I would never attack the peasants, who are a great asset.", null), null, false, false, false);
+                persuasionTask.AddOptionToTask(option0);
+                PersuasionOptionArgs option1 = new PersuasionOptionArgs(DefaultSkills.Medicine, DefaultTraits.Mercy, TraitEffect.Positive,
+                    GetPersuationArgumentStrength(Hero.OneToOneConversationHero.CharacterObject, GetTraitsAndValuesByTaskAndOption(3, 1)),
+                    false, new TextObject("{=*}I have a soft spot for the peasants and their struggles.", null), null, false, false, false);
+                persuasionTask.AddOptionToTask(option1);
+                PersuasionOptionArgs option2 = new PersuasionOptionArgs(DefaultSkills.Charm, DefaultTraits.Honor, TraitEffect.Positive,
+                     GetPersuationArgumentStrength(Hero.OneToOneConversationHero.CharacterObject, GetTraitsAndValuesByTaskAndOption(3, 2)),
+                    false, new TextObject("{=*}I will not harm the peasants, as they are loyal subjects.", null), null, false, false, false);
+                persuasionTask.AddOptionToTask(option2);
             }
 
             return persuasionTask;
@@ -3024,6 +3399,12 @@ namespace PeasantRevenge
                 return true;
             }
             return false;
+        }
+
+        private bool peasant_revenge_criminal_can_blame_clickable_condition(out TextObject textObject)
+        {
+            textObject = new TextObject("", null);
+            return true;
         }
 
         private bool peasant_revenge_criminal_has_suporters_clickable_condition(out TextObject textObject)
@@ -3425,5 +3806,118 @@ namespace PeasantRevenge
                 new BarterManager.BarterContextInitializer(InitializeReparationsBarterableBarterContext), 0, false, barterables);
         }
         #endregion
+
+        #region quest_party
+
+#warning "TODO: fix encyclopedia error."
+        private MobileParty CreateNotableAssistantParty(Hero QuestGiver)
+        {
+            string[] revenger_banners =
+        {
+            "31.116.145.1738.1518.768.788.1.0.0.113.116.116.390.335.771.811.0.1.0", /*chicken in the box*/
+            "31.116.145.1738.1518.768.788.1.0.0.113.116.116.186.160.767.797.0.1.0.532.116.116.74.366.602.793.0.1.0.532.116.116.80.397.945.793.0.1.0", /*chicken in the box and two forks*/
+            "31.116.145.1738.1518.768.788.1.0.0.124.116.116.186.160.767.797.0.1.0.532.116.116.74.366.602.793.0.1.0.532.116.116.80.397.945.793.0.1.0", /*horse in the box and two forks*/
+            "31.116.145.1738.1518.768.788.1.0.0.149.116.116.186.160.767.797.0.0.0.532.116.116.74.366.602.793.0.1.0.532.116.116.80.397.945.793.0.1.0", /*boar in the box and two forks*/
+            "31.116.145.1738.1518.768.788.1.0.0.505.116.116.186.160.767.881.0.0.0.308.116.116.257.215.779.708.0.0.155", /* cube nad fork*/
+        };
+
+            var production = QuestGiver.HomeSettlement.Village.VillageType.PrimaryProduction;
+            int flag_symbol_index = 0;
+
+            if (production.Name.ToString().ToLower().Contains("horse"))
+            {
+                flag_symbol_index = 2;
+            }
+            else if (production.Name.ToString().ToLower().Contains("salt"))
+            {
+                flag_symbol_index = 4;
+            }
+            else if (production.Name.ToString().ToLower().Contains("wool"))
+            {
+                flag_symbol_index = 2;
+            }
+
+            TextObject clanName = new TextObject($"{QuestGiver.Name}'s farm");
+            CultureObject culture = QuestGiver.Culture;
+            Settlement village_settlement = QuestGiver.HomeSettlement.Village.Settlement;
+
+            _revengerClan = Clan.CreateClan(clanName.ToString());
+
+            lock (_revengerClan)
+            {
+                _revengerClan.Culture = culture;
+                _revengerClan.Banner = new Banner(revenger_banners[flag_symbol_index]);
+                _revengerClan.SetInitialHomeSettlement(village_settlement);
+            }
+
+            List<CharacterObject> list = new List<CharacterObject>();
+            foreach (CharacterObject characterObject in CharacterObject.All)
+            {
+                if (characterObject.Occupation == Occupation.Lord &&
+                    characterObject.Culture == culture &&
+                    characterObject.IsFemale == false
+                    && characterObject.IsTemplate)
+                {
+                    list.Add(characterObject);
+                }
+            }
+
+            if (list.IsEmpty())
+            {
+                return null;
+            }
+
+            CharacterObject charactertemplate = list.GetRandomElement();
+
+            if (charactertemplate == null)
+            {
+                return null;
+            }
+
+            Hero _Revenger = HeroCreator.CreateSpecialHero(
+                charactertemplate,
+                village_settlement,
+                _revengerClan,
+                village_settlement.OwnerClan,
+                MBRandom.RandomInt(18, 60));
+
+            _Revenger.IsMinorFactionHero = false;
+            _Revenger.ChangeHeroGold(Convert.ToInt32(village_settlement.Village.Gold));
+
+            CharacterObject villager = QuestGiver.CharacterObject.Culture.Villager;
+
+            EquipmentHelper.AssignHeroEquipmentFromEquipment(_Revenger, villager.Equipment);
+
+            _revengerClan.SetLeader(_Revenger);
+            _revengerClan.ConsiderAndUpdateHomeSettlement();
+            CampaignEventDispatcher.Instance.OnClanCreated(_revengerClan, isCompanion: false);
+
+            int size = (int)village_settlement.Village.Hearth >= _cfg.values.peasantRevengeMaxPartySize - 1 ?
+                _cfg.values.peasantRevengeMaxPartySize - 1 : (int)village_settlement.Village.Hearth;
+
+            TroopRoster tr = TroopRoster.CreateDummyTroopRoster();
+            tr.AddToCounts(_Revenger.CharacterObject, 1, true, 0, 0, true, -1);
+            tr.AddToCounts(villager, size, false, 0, 0, true, -1);
+
+            var mp = CustomPartyComponent.CreateCustomPartyWithTroopRoster(
+            village_settlement.Position,
+             3.0f,
+             village_settlement,
+             new TextObject("{=PRev0085}Revenger", null),
+             _revengerClan, tr, TroopRoster.CreateDummyTroopRoster(), _Revenger, "sumpter_horse", "stripped_leather_harness", 5, true);
+
+            mp.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("sumpter_horse"), size);
+            mp.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("butter"), size);
+            mp.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("cheese"), size);
+
+            mp.Ai.DisableAi();
+            mp.Ai.SetDoNotMakeNewDecisions(true);
+            mp.SetMoveGoToSettlement(village_settlement, MobileParty.NavigationType.Default, false);
+            _Revenger.ChangeState(Hero.CharacterStates.Active);
+            mp.Party.SetVisualAsDirty();
+
+            return mp;
+        }
+        #endregion //quest_party
     }
 }

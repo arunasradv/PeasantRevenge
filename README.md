@@ -7,12 +7,14 @@ This mod uses the original game quest system, so the peasants will not take reve
 ## Status
 
 Finishing basic revenge handling (most of it works...)
+Fix dialogues for all options, when player is captured and lthe party leader initiates the talk.
 Add advanced features: hero accusations, corner cases (betray the peasant—help counter the revenge with the criminal, such as ambushing the revenger), kingdoms and clans, and town quests to make peasants vengeful or passive.
 Use kingdom policies for official revenge handling.
 From game version 1.5, add something that could be compatible with the Blood Feud system.
 Add a quest to counter the rumors about a hero being killed by a peasant while the hero was a prisoner.
 ("The Tim had a noble prisoner, and the prisoner died under some mysterious circumstances...")
 Add rumors in taverns about peasant revenge quests.
+Add spawned peasants revengers in the main town, so quest could progress from this... (like create mission for the folower or player...)
 
 ## Contributors
 
