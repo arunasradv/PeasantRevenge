@@ -81,6 +81,7 @@ namespace PeasantRevenge
             }
             else
             {
+#if false
                 if (issueGiver == null)
                 {
                     log($"issueGiver is null");
@@ -142,7 +143,9 @@ namespace PeasantRevenge
                         }
                     }
                 }
+#endif
             }
+
             return false;
         }
 

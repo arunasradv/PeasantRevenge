@@ -47,6 +47,9 @@ namespace PeasantRevenge
 
         [SaveableField(7)]
         Clan _revengerClan; // Clan of the quest giver (does not contain the noble) who is traveling to the target hero
+
+        [SaveableField(8)]
+        Hero _revengerHero;
         List<event_status> _status = new List<event_status>();
         //private event_status pr_event_status = event_status.none;
 
@@ -322,14 +325,14 @@ namespace PeasantRevenge
 
         private void RevengerStopTraveling()
         {
-            if (base.QuestGiver.PartyBelongedTo != null)
+            if (_revengerParty != null)
             {
                 if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelReturningLogText))
                 {
                     base.AddLog(IssueOwnerTravelReturningLogText);
                 }
-                base.QuestGiver.PartyBelongedTo.IgnoreForHours(2f);
-                base.QuestGiver.PartyBelongedTo.SetMoveGoToSettlement(_targetSettlement, MobileParty.NavigationType.Default, false);
+                _revengerParty.IgnoreForHours(2f);
+                _revengerParty.SetMoveGoToSettlement(_targetSettlement, MobileParty.NavigationType.Default, false);
             }
         }
 
@@ -369,25 +372,24 @@ namespace PeasantRevenge
 
         private void RevengerTravelProgress()
         {
-            if (this.QuestGiver.HomeSettlement.Village.Bound.Town.IsUnderSiege)
-            {
-                return;//preventing crash when village is after siege and change the owner.
-            }
+            //TODO: fix notable paty not entering the village after disspanded. (Acctually will not need it since we go with revenger party implementation from now on)
 
-            if (this.QuestGiver != null && _questGiverTravelStart.IsPast)
+
+
+            if (_revengerParty != null && this.QuestGiver != null && _questGiverTravelStart.IsPast)
             {
-                if (this.QuestGiver.PartyBelongedTo == null && this._targetHero != null && this._targetHero.IsPrisoner && this._targetHero.IsAlive)
+                if (this._targetHero != null && this._targetHero.IsPrisoner && this._targetHero.IsAlive)
                 {
                     if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                     {
-                        CreateNotableParty().SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
                         if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                         {
+                            _revengerParty.SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
                             base.AddLog(IssueOwnerTravelingLogText);
                         }
                     }
                 }
-                else if (this.QuestGiver.PartyBelongedTo != null)
+                else if (_revengerParty != null)
                 {
                     if (this._targetHero != null &&
                          this._targetHero.PartyBelongedToAsPrisoner != null &&
@@ -422,7 +424,7 @@ namespace PeasantRevenge
                         {
                             //TODO: add dialog when player tries to talk to the prisoner, when prisoner is still captured by AI - create "Betray revenger branch"
 
-                            if (base.QuestGiver.PartyBelongedTo.Position.Distance(this._targetHero.PartyBelongedToAsPrisoner.Position) < 4f) // QuestGiver arrived at prisoner apturer party
+                            if (_revengerParty.Position.Distance(this._targetHero.PartyBelongedToAsPrisoner.Position) < 4f) // QuestGiver arrived at prisoner apturer party
                             {
                                 if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                                 {
@@ -431,7 +433,7 @@ namespace PeasantRevenge
                                     // TODO: if quest is not finished, need to add checks of _status, so revenger will know that he had revenged and will not repeat the traveling
                                     CheckStatus();
 
-                                    if (base.QuestGiver != null && base.QuestGiver.IsAlive && base.QuestGiver.PartyBelongedTo != null)
+                                    if (base.QuestGiver != null && base.QuestGiver.IsAlive && _revengerParty != null)
                                     {
                                         RevengerStopTraveling();
                                     }
@@ -450,9 +452,9 @@ namespace PeasantRevenge
                     {
                         if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelReturningLogText))
                         {
-                            if (base.QuestGiver.PartyBelongedTo.Position.Distance(base.QuestGiver.HomeSettlement.Position) < 2f)
+                            if (_revengerParty.Position.Distance(base.QuestGiver.HomeSettlement.Position) < 2f)
                             {
-                                if (base.QuestGiver.StayingInSettlement != base.QuestGiver.HomeSettlement)
+                                if (_revengerHero.StayingInSettlement != base.QuestGiver.HomeSettlement)
                                 {
                                     _disband_quest_giver_party();
                                 }
@@ -1110,7 +1112,7 @@ namespace PeasantRevenge
                 Vec2 pposition = mobileParty.Position.ToVec2();
                 Vec2 rvec2 = new Vec2(peasantRevengePartyWaitLordDistance >= 0.0f ? peasantRevengePartyWaitLordDistance : 1.0f, 0f);
                 rvec2.RotateCCW(MBRandom.RandomFloatRanged(6.28f));
-                base.QuestGiver.PartyBelongedTo.SetMoveGoToPoint(new CampaignVec2(rvec2 + pposition, false), MobileParty.NavigationType.Default);
+                _revengerParty.SetMoveGoToPoint(new CampaignVec2(rvec2 + pposition, false), MobileParty.NavigationType.Default);
             }
         }
 
@@ -1149,6 +1151,12 @@ namespace PeasantRevenge
 
 
         //TODO: Fix revenger party, when quest is completed and it i can be attacked (result crash if not fixed).
+
+        private bool RevengerDialogCondition()
+        {
+            return Hero.OneToOneConversationHero == this._revengerHero;
+        }
+
         private bool NotableDialogCondition()
         {
             return Hero.OneToOneConversationHero == base.QuestGiver;
@@ -1714,21 +1722,38 @@ namespace PeasantRevenge
         }
 
         /// <summary>
-        /// discussing the quest progress with quest giver
+        /// discussing the quest progress with the raider or quest giver
         /// - Let kill the raider (player or AI)
+        ///     - When player is the raider
+        ///         - Player let to be executed.
+        ///         * Player let companion to be executed.
+        ///     - When other AI is the raider
+        ///         - The raider is killed.
+        ///     - When no AI has been found as target hero
+        ///         - Player let to be executed.
+        ///         * Player let companion to be executed.
         /// - Pay (raider (player or AI))
         /// - Pay (in place of raider (AI)) // TODO: Need persuation
         /// * Blame other AI (player or AI) // TODO: Need persuation
         ///     If player has the blamed hero as prisoner, then player execute the hero.
         ///     TODO: Notable must be persueded to do execution of the accused hero.
-        /// * Persuade the questGiver to drop the revenge  // TODO: Need persuation
+        /// * Persuade the questGiver or revenger to drop the revenge  // TODO: Need persuation
         /// - Abandon the quest
         /// - Return to previous meniu
         /// </summary>
-        /// TODO: fix crash when encountered quest pary which is now enemy and map event is deciding if party should join battle.
+        /// TODO: fix crash when encountered quest pary which is now enemy and map event is deciding
+        ///  if party should join battle.
         /// <returns></returns>
         private void PlayerDecideTheFateOfRaidersDialogFlow()
         {
+            this.DiscussDialogFlow.AddPlayerLine(
+                "quest_discuss_notable_revenge_revenger_start",
+                "hero_main_options",
+                "peasant_revenge_discuss_fate_start",
+                "{=*}Let's discuss your revenge.",
+                () => { return this.RevengerDialogCondition(); },
+                null, this, 120, null, null, null);
+
             this.DiscussDialogFlow.AddDialogLine(
                "peasant_revenge_discuss_fate_start_id",
                "peasant_revenge_discuss_fate_start",
@@ -1736,22 +1761,18 @@ namespace PeasantRevenge
                "{=*}What do we need to discuss here?[if:convo_shocked]",
                 () =>
                 {
-                    return IsQuestGiverHero(this.QuestGiver);
-                },
-               () =>
-               {
-
-               },
+                    return RevengerDialogCondition() || NotableDialogCondition();
+                }, null,
                this, 100, null, null, null);
             /*RAIDER DIE*/
             this.DiscussDialogFlow.AddPlayerLine(
                 "peasant_revenge_discuss_fate_pl_options_raider_kill",
                 "peasant_revenge_discuss_fate_pl_options",
-                "close_window",
+                "peasant_revenge_discuss_fate_raider_killed_success",
                 "{DISCUSS_LET_KILL_RAIDER}",
                 () =>
                 {
-                    if (!IsQuestGiverHero(this.QuestGiver))
+                    if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                         return false;
 
                     if (_targetHero == null)
@@ -1777,18 +1798,6 @@ namespace PeasantRevenge
                 },
                 () =>
                 {
-                    if (_targetHero != null)
-                    {
-                        ExecuteHero(base.QuestGiver, this._targetHero);
-                        CompleteQuestWithSuccessConsequences();
-                    }
-                    else
-                    {
-                        ExecuteHero(base.QuestGiver, Hero.MainHero);
-                        CompleteQuestWithFailConsequences();
-                    }
-
-                    CompleteQuestWithSuccessConsequences();
 
                 }, this, 100, null, null, null);
             /*RAIDER PAY*/
@@ -1799,7 +1808,7 @@ namespace PeasantRevenge
                "{DISCUSS_LET_PAY_RAIDER}",
                () =>
                {
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
 
                    if (_targetHero == null)
@@ -1831,7 +1840,7 @@ namespace PeasantRevenge
                "{DISCUSS_PAY_IN_RAIDER}",
                () =>
                {
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
 
                    if (_targetHero != null && _targetHero != Hero.MainHero /*&& !HeroIsPlayersPrisoner(this._targetHero)*/)
@@ -1868,7 +1877,7 @@ namespace PeasantRevenge
                    if (_targetHero == null)
                        return false;
 
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
                    StringHelpers.SetCharacterProperties("TARGET_HERO", this._targetHero.CharacterObject);
                    return true;
@@ -1885,7 +1894,7 @@ namespace PeasantRevenge
                "peasant_revenge_discuss_fate_pl_blame_options",
                "{=*}Who is then?[if:convo_furious]", () =>
                {
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
                    return true;
                },
@@ -1899,7 +1908,7 @@ namespace PeasantRevenge
                "{=*}{accuseD0.NAME}",
                () =>
                {
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
                    return _hero_can_accuse_condition(this._targetHero, 0);
                },
@@ -1927,7 +1936,7 @@ namespace PeasantRevenge
                {
                    if (_targetHero == null)
                        return false;
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
                    return _hero_can_accuse_condition(this._targetHero, 1);
                },
@@ -1954,7 +1963,7 @@ namespace PeasantRevenge
                {
                    if (_targetHero == null)
                        return false;
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
                    return _hero_can_accuse_condition(this._targetHero, 2);
                },
@@ -1981,7 +1990,7 @@ namespace PeasantRevenge
                {
                    if (_targetHero == null)
                        return false;
-                   if (!IsQuestGiverHero(this.QuestGiver))
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                        return false;
                    return _hero_can_accuse_condition(this._targetHero, 3);
                },
@@ -2008,7 +2017,7 @@ namespace PeasantRevenge
               {
                   if (_targetHero == null)
                       return false;
-                  if (!IsQuestGiverHero(this.QuestGiver))
+                  if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                       return false;
                   return _hero_can_accuse_prisoner_condition(Hero.MainHero, this._targetHero, 0) &&
                   !_hero_can_accuse_condition(this._targetHero, 0);
@@ -2034,6 +2043,18 @@ namespace PeasantRevenge
                        return false;
                    return true;
                }, null, this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+           "peasant_revenge_discuss_fate_pl_blame_options_nr",
+           "peasant_revenge_discuss_fate_pl_blame_options",
+           "peasant_revenge_discuss_fate_start",
+           "{=*}I will find out soon.", () =>
+           {
+               if (!RevengerDialogCondition())
+                   return false;
+               return true;
+           }, null, this, 100, null, null, null);
+
             /*DROP REVENGE
             TODO: if player met the party and demand the drop revenge while player's party is lower strength, peasand should attack.
             */
@@ -2041,26 +2062,37 @@ namespace PeasantRevenge
                "peasant_revenge_discuss_fate_pl_options_drop",
                "peasant_revenge_discuss_fate_pl_options",
                "peasant_revenge_discuss_fate_stop_or_else",
-               "{=*}You should drop your revenge, or else...", () => { return IsQuestGiverHero(this.QuestGiver); }, null, this, 100, null, null, null);
+               "{=*}You should drop your revenge, or else...", () => { return (IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()); }, null, this, 100, null, null, null);
 
             this.DiscussDialogFlow.AddDialogLine(
              "peasant_revenge_any_revenger_or_else",
              "peasant_revenge_discuss_fate_stop_or_else",
              "peasant_revenge_discuss_fate_stop_or_else_options",
-             "{=*}What else?[rf:idle_angry][ib:closed][if:idle_angry]", () => { return IsQuestGiverHero(this.QuestGiver); }, null, this, 200, null, null, null);
+             "{=*}What else?[rf:idle_angry][ib:closed][if:idle_angry]", () => { return (IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()); }, null, this, 200, null, null, null);
 
             this.DiscussDialogFlow.AddPlayerLine(
              "peasant_revenge_discuss_fate_stop_or_else_options_0",
              "peasant_revenge_discuss_fate_stop_or_else_options",
              "close_window",
              "{=*}I will chop your head off!",
-             () => { return IsQuestGiverHero(this.QuestGiver); },
+             () => { return (IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()); },
              () =>
              {
-                 TextObject text = new TextObject("{=*}You beheaded the {QUESTGIVER.LINK}.");
-                 StringHelpers.SetCharacterProperties($"QUESTGIVER", QuestGiver.CharacterObject, text);
+
+                 leave_encounter_and_mission();
+                 TextObject text = new TextObject("{=*}You beheaded the {VICTIM.LINK}.");
+                 if (IsQuestGiverHero(this.QuestGiver))
+                 {
+                     StringHelpers.SetCharacterProperties($"VICTIM", QuestGiver.CharacterObject, text);
+                     ExecuteHero(Hero.MainHero, this.QuestGiver);
+                 }
+                 else if (RevengerDialogCondition())
+                 {
+                     StringHelpers.SetCharacterProperties($"VICTIM", _revengerHero.CharacterObject, text);
+                     ExecuteHero(Hero.MainHero, this._revengerHero);
+                 }
+
                  base.AddLog(text);
-                 ExecuteHero(Hero.MainHero, this.QuestGiver);
                  base.AddLog(IssueSuccessText);
              },
              this, 100, null, null);
@@ -2072,15 +2104,25 @@ namespace PeasantRevenge
               "{=*}{EXECUTIONER.LINK} will chop your head off!",
               () =>
               {
-                  if (!IsQuestGiverHero(this.QuestGiver)) return false;
+                  if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition())) return false;
                   return peasant_revenge_get_executioner_companion_condition();
               },
               () =>
               {
-                  TextObject text = new TextObject("{=*}{EXECUTIONER.LINK} beheaded the {QUESTGIVER.LINK}.");
-                  StringHelpers.SetCharacterProperties($"QUESTGIVER", QuestGiver.CharacterObject, text);
+                  TextObject text = new TextObject("{=*}{EXECUTIONER.LINK} beheaded the {VICTIM.LINK}.");
+                  leave_encounter_and_mission();
+                  if (IsQuestGiverHero(this.QuestGiver))
+                  {
+                      StringHelpers.SetCharacterProperties($"VICTIM", QuestGiver.CharacterObject, text);
+                      ExecuteHero(get_first_companion(), this.QuestGiver);
+                  }
+                  else if (RevengerDialogCondition())
+                  {
+                      StringHelpers.SetCharacterProperties($"VICTIM", _revengerHero.CharacterObject, text);
+                      ExecuteHero(get_first_companion(), this._revengerHero);
+                  }
+
                   base.AddLog(text);
-                  ExecuteHero(get_first_companion(), this.QuestGiver);
                   base.AddLog(IssueSuccessText);
               }, this, 100, null, null);
 
@@ -2100,7 +2142,15 @@ namespace PeasantRevenge
                "peasant_revenge_discuss_fate_stop_or_else_options_n",
                "peasant_revenge_discuss_fate_stop_or_else_options",
                "quest_discuss",
-               "{=*}Nevermind.", () => { return IsQuestGiverHero(this.QuestGiver); }, null, this, 100, null, null, null);
+               "{=*}Nevermind.", () => { return (IsQuestGiverHero(this.QuestGiver)); }, null, this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+               "peasant_revenge_discuss_fate_stop_or_else_options_nr",
+               "peasant_revenge_discuss_fate_stop_or_else_options",
+               "hero_main_options",
+               "{=*}Nevermind.", () => { return (RevengerDialogCondition()); }, null, this, 100, null, null, null);
+
+
             /*PAYING INSTEAD OF CRIMINAL*/
             this.DiscussDialogFlow.AddDialogLine(
              "peasant_revenge_discuss_fate_pl_options_raider_pay_peasant_receiving_pay_success",
@@ -2109,7 +2159,7 @@ namespace PeasantRevenge
              "{=*}{PL_PAY_INSTEAD_OF_CR_ACC}",
              () =>
              {
-                 if (!IsQuestGiverHero(this.QuestGiver))
+                 if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                      return false;
                  if (this._targetHero == null)
                      return true;
@@ -2142,7 +2192,7 @@ namespace PeasantRevenge
              "{=*}{PL_PAY_INSTEAD_OF_CR}",
              () =>
              {
-                 if (!IsQuestGiverHero(this.QuestGiver))
+                 if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                      return false;
                  if (this._targetHero == null)
                      return false;
@@ -2159,7 +2209,7 @@ namespace PeasantRevenge
                "peasant_revenge_discuss_fate_pl_options_abandon",
                "peasant_revenge_discuss_fate_pl_options",
                "close_window",
-               "{=*}I do not care about your revenge.", () => { if (!IsQuestGiverHero(this.QuestGiver)) return false; return true; }, () =>
+               "{=*}I do not care about your revenge.", () => { if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition())) return false; return true; }, () =>
                {
                    base.AddLog(IssueCancelText);
                }, this, 100, (out TextObject hintText) =>
@@ -2172,7 +2222,15 @@ namespace PeasantRevenge
                "peasant_revenge_discuss_fate_pl_options_n",
                "peasant_revenge_discuss_fate_pl_options",
                "quest_discuss",
-               "{=*}Nevermind.", () => { if (!IsQuestGiverHero(this.QuestGiver)) return false; return true; }, null, this, 100, null, null, null);
+               "{=*}Nevermind.", () => { if (!(IsQuestGiverHero(this.QuestGiver))) return false; return true; }, null, this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+               "peasant_revenge_discuss_fate_pl_options_nr",
+               "peasant_revenge_discuss_fate_pl_options",
+               "close_window",
+               "{=*}Nevermind.", () => { if (!(RevengerDialogCondition())) return false; return true; }, null, this, 100, null, null, null);
+
+
             /*SUCCESS*/
             this.DiscussDialogFlow.AddDialogLine(
              "peasant_revenge_discuss_fate_pl_options_raider_pay_peasant_received_pay_success",
@@ -2181,7 +2239,7 @@ namespace PeasantRevenge
              "{=PRev0037}I'm pleased.[if:convo_happy]",
              () =>
              {
-                 if (!IsQuestGiverHero(this.QuestGiver))
+                 if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
                      return false;
                  if (this._targetHero == null)
                      return false;
@@ -2192,6 +2250,63 @@ namespace PeasantRevenge
                  _pay_reparation(this._targetHero, base.QuestGiver);
                  base.AddLog(IssueSuccessText);
              }, this, 100, null, null, null);
+
+            /*THE END 1*/
+
+
+            this.DiscussDialogFlow.AddDialogLine(
+           "peasant_revenge_discuss_fate_raider_killed_success_1",
+           "peasant_revenge_discuss_fate_raider_killed_success",
+           "peasant_revenge_discuss_fate_raider_killed_success_pl_option",
+           "{=*}Revenge!.[if:convo_mocking_revenge]",
+           () =>
+           {
+               return true;
+           },
+          null, this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+            "peasant_revenge_discuss_fate_raider_killed_success_1_pl_options_0",
+            "peasant_revenge_discuss_fate_raider_killed_success_pl_option",
+            "close_window",
+            "{=*}...", () => { return true; }, () =>
+            {
+                leave_encounter_and_mission();
+
+                if (_targetHero == null)
+                {
+                    base.AddLog(IssueFailText);
+                    if (RevengerDialogCondition())
+                    {
+                        ExecuteHero(_revengerHero, Hero.MainHero);
+                    }
+                    else if (IsQuestGiverHero(this.QuestGiver))
+                    {
+                        ExecuteHero(base.QuestGiver, Hero.MainHero);
+                    }
+                }
+                else
+                {
+                    if (this._targetHero == Hero.MainHero)
+                    {
+                        base.AddLog(IssueFailText);
+                    }
+                    else
+                    {
+                        base.AddLog(IssueSuccessText);
+                    }
+
+                    if (RevengerDialogCondition())
+                    {
+                        ExecuteHero(_revengerHero, this._targetHero);
+                    }
+                    else if (IsQuestGiverHero(this.QuestGiver))
+                    {
+                        ExecuteHero(base.QuestGiver, this._targetHero);
+                    }
+                }
+            }
+             , this, 100, null, null, null);
         }
 
 
@@ -3731,21 +3846,21 @@ namespace PeasantRevenge
 
         private void _disband_quest_giver_party()
         {
-            if (base.QuestGiver.PartyBelongedTo != null)
+            if (_revengerParty != null)
             {
-                if (base.QuestGiver.PartyBelongedTo.MapEvent == null && !base.QuestGiver.PartyBelongedTo.IsDisbanding) // crash during battle update map event, if not checked
+                if (_revengerParty.MapEvent == null && !_revengerParty.IsDisbanding) // crash during battle update map event, if not checked
                 {
-                    log($"Disbanding party of quest giver {base.QuestGiver.Name}.");
-                    DestroyPartyAction.ApplyForDisbanding(base.QuestGiver.PartyBelongedTo, base.QuestGiver.HomeSettlement);
+                    log($"Disbanding party of quest giver {_revengerHero.Name}.");
+                    DestroyPartyAction.ApplyForDisbanding(_revengerParty, base.QuestGiver.HomeSettlement);
                 }
                 else
                 {
-                    log($"Cannot disband party of quest giver {base.QuestGiver.Name}, because MapEvent is not null or party is already disbanding.");
+                    log($"Cannot disband party of quest giver {_revengerHero.Name}, because MapEvent is not null or party is already disbanding.");
                 }
             }
             else
             {
-                log($"Quest giver {base.QuestGiver.Name} has no party to disband.");
+                log($"Quest giver {_revengerHero.Name} has no party to disband.");
             }
         }
 
@@ -3809,7 +3924,6 @@ namespace PeasantRevenge
 
         #region quest_party
 
-#warning "TODO: fix encyclopedia error."
         private MobileParty CreateNotableAssistantParty(Hero QuestGiver)
         {
             string[] revenger_banners =
@@ -3849,6 +3963,7 @@ namespace PeasantRevenge
                 _revengerClan.Culture = culture;
                 _revengerClan.Banner = new Banner(revenger_banners[flag_symbol_index]);
                 _revengerClan.SetInitialHomeSettlement(village_settlement);
+                _revengerClan.UpdateBannerColor(village_settlement.OwnerClan.Banner.GetPrimaryColor(), village_settlement.OwnerClan.Banner.GetSecondaryColor());
             }
 
             List<CharacterObject> list = new List<CharacterObject>();
@@ -3875,21 +3990,21 @@ namespace PeasantRevenge
                 return null;
             }
 
-            Hero _Revenger = HeroCreator.CreateSpecialHero(
+            _revengerHero = HeroCreator.CreateSpecialHero(
                 charactertemplate,
                 village_settlement,
                 _revengerClan,
                 village_settlement.OwnerClan,
                 MBRandom.RandomInt(18, 60));
 
-            _Revenger.IsMinorFactionHero = false;
-            _Revenger.ChangeHeroGold(Convert.ToInt32(village_settlement.Village.Gold));
+            _revengerHero.IsMinorFactionHero = false;
+            _revengerHero.ChangeHeroGold(Convert.ToInt32(village_settlement.Village.Gold));
 
             CharacterObject villager = QuestGiver.CharacterObject.Culture.Villager;
 
-            EquipmentHelper.AssignHeroEquipmentFromEquipment(_Revenger, villager.Equipment);
+            EquipmentHelper.AssignHeroEquipmentFromEquipment(_revengerHero, villager.Equipment);
 
-            _revengerClan.SetLeader(_Revenger);
+            _revengerClan.SetLeader(_revengerHero);
             _revengerClan.ConsiderAndUpdateHomeSettlement();
             CampaignEventDispatcher.Instance.OnClanCreated(_revengerClan, isCompanion: false);
 
@@ -3897,7 +4012,7 @@ namespace PeasantRevenge
                 _cfg.values.peasantRevengeMaxPartySize - 1 : (int)village_settlement.Village.Hearth;
 
             TroopRoster tr = TroopRoster.CreateDummyTroopRoster();
-            tr.AddToCounts(_Revenger.CharacterObject, 1, true, 0, 0, true, -1);
+            tr.AddToCounts(_revengerHero.CharacterObject, 1, true, 0, 0, true, -1);
             tr.AddToCounts(villager, size, false, 0, 0, true, -1);
 
             var mp = CustomPartyComponent.CreateCustomPartyWithTroopRoster(
@@ -3905,7 +4020,9 @@ namespace PeasantRevenge
              3.0f,
              village_settlement,
              new TextObject("{=PRev0085}Revenger", null),
-             _revengerClan, tr, TroopRoster.CreateDummyTroopRoster(), _Revenger, "sumpter_horse", "stripped_leather_harness", 5, true);
+             _revengerClan, tr, TroopRoster.CreateDummyTroopRoster(), _revengerHero/*, "sumpter_horse", "stripped_leather_harness", 5, true*/);
+
+            mp.Party.MobileParty.ChangePartyLeader(_revengerHero); //Fixes bug where the party leader is not set correctly when creating a custom party with a troop roster.
 
             mp.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("sumpter_horse"), size);
             mp.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("butter"), size);
@@ -3914,7 +4031,7 @@ namespace PeasantRevenge
             mp.Ai.DisableAi();
             mp.Ai.SetDoNotMakeNewDecisions(true);
             mp.SetMoveGoToSettlement(village_settlement, MobileParty.NavigationType.Default, false);
-            _Revenger.ChangeState(Hero.CharacterStates.Active);
+            _revengerHero.ChangeState(Hero.CharacterStates.Active);
             mp.Party.SetVisualAsDirty();
 
             return mp;

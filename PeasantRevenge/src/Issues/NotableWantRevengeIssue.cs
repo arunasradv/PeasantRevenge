@@ -20,12 +20,6 @@ namespace PeasantRevenge
         private Settlement _targetSettlement; // The raided village
         [SaveableField(2)]
         private Hero _targetHero; // Hero who raided the village           
-                                  //[SaveableField(104)]
-                                  //private JournalLosg _questProgressLogTest;
-
-        //[SaveableField(107)]
-        //private Hero _targetPartyHero; // Party hero who has raider or accused hero as prissoner
-
 
         public NotableWantRevengeIssue(Hero issueOwner) : base(issueOwner, CampaignTime.DaysFromNow(100f))
         {
