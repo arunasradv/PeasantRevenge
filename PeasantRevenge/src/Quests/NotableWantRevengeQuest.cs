@@ -21,6 +21,7 @@ using TaleWorlds.MountAndBlade;
 using TaleWorlds.ObjectSystem;
 using TaleWorlds.SaveSystem;
 using static PeasantRevenge.Common;
+using TaleWorlds.TwoDimension;
 namespace PeasantRevenge
 {
     //TODO: FIX Because CurrentSettlement in IssueBase class is requested by OnSettlementOwnerChanged() it crashes.
@@ -70,7 +71,8 @@ namespace PeasantRevenge
         {
             this._targetSettlement = targetSettlement;
             this._targetHero = targetRaider;
-            this._revengerParty = CreateNotableAssistantParty(base.QuestGiver);
+            this._revengerParty = CreateNotableRelativeParty(base.QuestGiver);
+            base.AddTrackedObject(_revengerHero);
             base.AddTrackedObject(base.QuestGiver);
             this.SetDialogs();
             base.InitializeQuestOnCreation();
@@ -114,6 +116,7 @@ namespace PeasantRevenge
             CampaignEvents.ConversationEnded.AddNonSerializedListener(this, ConversationEnded);
             CampaignEvents.OnQuestCompletedEvent.AddNonSerializedListener(this, QuestCompleted);
             CampaignEvents.OnSiegeEventStartedEvent.AddNonSerializedListener(this, OnSiegeEventStarted);
+
             //TODO: Add check for player, if player is waitting in settlement, revenger should try to ambush the player... 
         }
 
@@ -283,6 +286,16 @@ namespace PeasantRevenge
             get { return new TextObject("{=*}{HERO.LINK} asked you to prove your innocence."); }
         }
 
+        protected TextObject IssueRevengerIsCapturedText
+        {
+            get { return new TextObject("{=*}Revenger {HERO.LINK} has been captured."); }
+        }
+
+        protected TextObject IssueRevengerIsFreeText
+        {
+            get { return new TextObject("{=*}Revenger {HERO.LINK} is free."); }
+        }
+
         public static bool HeroIsPlayersPrisoner(Hero hero)
         {
             if (hero == null)
@@ -316,7 +329,18 @@ namespace PeasantRevenge
 
         private void RevengerTravelStartCounter()
         {
-            _questGiverTravelStart = CampaignTime.HoursFromNow(10f); // TODO: Make travel start day dependant on how far raider has been captured from settlement. 
+            float duration_of_message = 3f;
+
+            if (_revengerParty != null)
+            {
+                duration_of_message += _revengerParty.Position.Distance(this._targetHero.PartyBelongedToAsPrisoner.Position);
+            }
+            else if (_revengerHero != null && _revengerHero.IsAlive)
+            {
+                duration_of_message += _revengerHero.HomeSettlement.Position.Distance(this._targetHero.PartyBelongedToAsPrisoner.Position);
+            }
+
+            _questGiverTravelStart = CampaignTime.HoursFromNow(duration_of_message); // TODO: Make travel start day dependant on how far raider has been captured from settlement. 
             if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelStartLogText))
             {
                 base.AddLog(IssueOwnerTravelStartLogText);
@@ -376,20 +400,26 @@ namespace PeasantRevenge
 
 
 
-            if (_revengerParty != null && this.QuestGiver != null && _questGiverTravelStart.IsPast)
+            if (_revengerParty != null && _revengerHero != null && _revengerHero.IsAlive && this.QuestGiver != null && _questGiverTravelStart.IsPast)
             {
                 if (this._targetHero != null && this._targetHero.IsPrisoner && this._targetHero.IsAlive)
                 {
                     if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                     {
-                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
+                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText) &&
+                            !(base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText)))
+                        // So revenger will wait until state changes to captured again (actually does not fix because status is changed to "returning home")
+                        // TODO: FIX notable returning to follow the party while player succeeded with proof.
+                        // Probably need to add log entry "Revenger is waitting until raider is captured again.", but not with the same current capturer.
+                        // If it is the same , peasant could try do it again and maybe fail ?
                         {
                             _revengerParty.SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
                             base.AddLog(IssueOwnerTravelingLogText);
                         }
                     }
                 }
-                else if (_revengerParty != null)
+
+
                 {
                     if (this._targetHero != null &&
                          this._targetHero.PartyBelongedToAsPrisoner != null &&
@@ -412,7 +442,8 @@ namespace PeasantRevenge
                         else if (this._targetHero.IsHumanPlayerCharacter) // Player is the target hero captured as prisoner by AI hero.
                         {
                             if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
-                            { // Remember to Add new task after dialogue is completed.
+                            {
+                                // Remember to Add new task after dialogue is completed.
                                 _start_conversation(Hero.MainHero, this._targetHero.PartyBelongedToAsPrisoner.LeaderHero);
                             }
                             else if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
@@ -433,7 +464,7 @@ namespace PeasantRevenge
                                     // TODO: if quest is not finished, need to add checks of _status, so revenger will know that he had revenged and will not repeat the traveling
                                     CheckStatus();
 
-                                    if (base.QuestGiver != null && base.QuestGiver.IsAlive && _revengerParty != null)
+                                    if (base.QuestGiver != null && base.QuestGiver.IsAlive && _revengerHero != null && _revengerHero.IsAlive && _revengerParty != null)
                                     {
                                         RevengerStopTraveling();
                                     }
@@ -1090,12 +1121,12 @@ namespace PeasantRevenge
 
         private void _start_conversation(Hero prisoner, Hero other_hero)
         {
-            if (prisoner.PartyBelongedToAsPrisoner == null || base.QuestGiver.PartyBelongedTo == null ||
+            if (prisoner.PartyBelongedToAsPrisoner == null || _revengerParty == null ||
                 prisoner.PartyBelongedToAsPrisoner.MobileParty == null) // case, when prisoner is in settlement
                 return;
 
             float peasantRevengePartyTalkToLordDistance = 2f;
-            if (prisoner.PartyBelongedToAsPrisoner.Position.Distance(base.QuestGiver.PartyBelongedTo.Position.ToVec2()) < peasantRevengePartyTalkToLordDistance)
+            if (prisoner.PartyBelongedToAsPrisoner.Position.Distance(_revengerParty.Position.ToVec2()) < peasantRevengePartyTalkToLordDistance)
             {
                 CampaignMapConversation.OpenConversation(
                                     new ConversationCharacterData(prisoner.CharacterObject, null, false, false, false, false, false, false),
@@ -1106,7 +1137,7 @@ namespace PeasantRevenge
 
         private void RevengerPartyMoveNearTarget(MobileParty mobileParty)
         {
-            if (mobileParty != null && base.QuestGiver.PartyBelongedTo != null)
+            if (mobileParty != null && _revengerParty != null)
             {
                 float peasantRevengePartyWaitLordDistance = 1f;
                 Vec2 pposition = mobileParty.Position.ToVec2();
@@ -1127,7 +1158,7 @@ namespace PeasantRevenge
             MobileParty mobileParty = MobileParty.CreateParty($"{revengerPartyNameStart}{base.QuestGiver.Name}".Replace(' ', '_'), null);
             CharacterObject villager = base.QuestGiver.CharacterObject.Culture.Villager;
             TroopRoster troopRoster = new TroopRoster(mobileParty.Party);
-            TextObject textObject = new TextObject("{=PRev0085}Revenger", null);
+            TextObject textObject = new TextObject(_cfg.values.revengerPartyName, null);
             troopRoster.AddToCounts(base.QuestGiver.CharacterObject, 1, true, 0, 0, true, -1);
             troopRoster.AddToCounts(villager, size, false, 0, 0, true, -1);
             mobileParty.InitializeMobilePartyAtPosition(troopRoster, new TroopRoster(mobileParty.Party), base.QuestGiver.HomeSettlement.Position);
@@ -1282,6 +1313,20 @@ namespace PeasantRevenge
             {
                 UpdateJournalDirectionsProgress(null, hero.Name.ToString(), status);
                 return true;
+            }
+            else if (hero == this._revengerHero)
+            {
+                if (status == 0)
+                {
+                    TextObject log_text = StringHelpers.SetCharacterProperties($"HERO", hero.CharacterObject, IssueRevengerIsFreeText);
+                    base.AddLog(log_text);
+                }
+                else
+                {
+                    TextObject log_text = StringHelpers.SetCharacterProperties($"HERO", hero.CharacterObject, IssueRevengerIsCapturedText);
+                    base.AddLog(log_text);
+                }
+
             }
             return false;
         }
@@ -2312,7 +2357,7 @@ namespace PeasantRevenge
 
 
         /// <summary>
-        /// When player is captured by other AI, and hero start dialogue, because questGiver party arrive to execute the revenge.
+        /// When player is captured by other AI, and hero start dialogue, because raider party arrive to execute the revenge.
         /// Initial options:          
         /// - Pay
         /// - Not Pay (AI hero may let player live)
@@ -3923,6 +3968,38 @@ namespace PeasantRevenge
         #endregion
 
         #region quest_party
+
+        private MobileParty CreateNotableRelativeParty(Hero RelativeSource)
+        {
+            _revengerHero = HeroCreator.CreateRelativeNotableHero(RelativeSource);
+
+            int size = (int)RelativeSource.HomeSettlement.Village.Hearth >= _cfg.values.peasantRevengeMaxPartySize - 1 ?
+            _cfg.values.peasantRevengeMaxPartySize - 1 :
+            (int)RelativeSource.HomeSettlement.Village.Hearth;
+
+            TextObject textObject = new TextObject($"{revengerPartyNameStart}{RelativeSource.Name}".Replace(' ', '_'), null);
+            MobileParty mobileParty = MobileParty.CreateParty($"{revengerPartyNameStart}{RelativeSource.Name}".Replace(' ', '_'), null);
+            CharacterObject villager = RelativeSource.Culture.Villager;
+            TroopRoster troopRoster = new TroopRoster(mobileParty.Party);
+            mobileParty.Party.SetCustomName(new TextObject(_cfg.values.revengerPartyName));
+            troopRoster.AddToCounts(_revengerHero.CharacterObject, 1, true, 0, 0, true, -1);
+            troopRoster.AddToCounts(villager, size, false, 0, 0, true, -1);
+            mobileParty.InitializeMobilePartyAtPosition(troopRoster, new TroopRoster(mobileParty.Party), _revengerHero.HomeSettlement.Position);
+            mobileParty.InitializePartyTrade(size * 100);
+
+            mobileParty.SetCustomHomeSettlement(_revengerHero.HomeSettlement);
+            mobileParty.SetPartyUsedByQuest(true);
+            mobileParty.ShouldJoinPlayerBattles = false;
+            mobileParty.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("sumpter_horse"), size);
+            mobileParty.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("butter"), size * 2);
+            mobileParty.ItemRoster.AddToCounts(MBObjectManager.Instance.GetObject<ItemObject>("cheese"), size * 2);
+            //mobileParty.IgnoreForHours(_cfg.values.peasantRevengeTimeoutInDays*24f*10f); //if not ignored, ai can kill them and notable will respawn in the village
+            mobileParty.Ai.SetDoNotMakeNewDecisions(true);
+            mobileParty.Party.SetVisualAsDirty();
+            mobileParty.Aggressiveness = 0f;
+            return mobileParty;
+
+        }
 
         private MobileParty CreateNotableAssistantParty(Hero QuestGiver)
         {

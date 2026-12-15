@@ -13,7 +13,8 @@ namespace PeasantRevenge
 #pragma warning disable IDE1006 // Naming Styles
     public class PeasantRevengeConfiguration
     {
-        public int CfgVersion = 29;
+        public int CfgVersion = 30;
+        public string revengerPartyName = "{=PRev0085}Rebelious Villagers";
         public bool enableRevengerMobileParty = true; //When party is enabled, the peasant cancels the quests after game load.
         public bool enableHelpNeutralVillageAndDeclareWarToAttackerMenu = true;
         public int ReparationsScaleToSettlementHearts = 30;
@@ -62,7 +63,7 @@ namespace PeasantRevenge
         public bool alwwaysReportPeasantRevengeToClanLeader = true;
         public float peasantRevengeTimeoutInDays = 5.0f;
         public float peasantRevengeSartTimeInDays = 0.2f;
-        public int peasantRevengeMaxPartySize = 5;
+        public int peasantRevengeMaxPartySize = 10;
         public float peasantRevengePartyTalkToLordDistance = 2.0f;
         public float peasantRevengePartyWaitLordDistance = 0.5f;
         public bool allowLordToKillMessenger = true;
@@ -79,6 +80,8 @@ namespace PeasantRevenge
         public bool onlyPlayerCanExecuteLords = false;
         public float lastWordsSuccessChance = 0.9f;
         public bool criminalAlwaysWillBlameOtherLordForTheCrime = true;
+
+
         public AIfilters ai;
 
         public static string default_file_name()
