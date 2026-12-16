@@ -76,7 +76,7 @@ namespace PeasantRevenge
                 issueGiver.HomeSettlement.Village.Bound.Town != null &&
                 issueGiver.HomeSettlement.Village.Bound.Town.Security <= 99f)
             {
-                log($"Revenge {issueGiver.Name} of {issueGiver.HomeSettlement.Name}");
+                log($"Condition hold {issueGiver.Name} of {issueGiver.HomeSettlement.Name}");
                 return true;
             }
             else

@@ -24,7 +24,8 @@ using static PeasantRevenge.Common;
 using TaleWorlds.TwoDimension;
 namespace PeasantRevenge
 {
-    //TODO: FIX Because CurrentSettlement in IssueBase class is requested by OnSettlementOwnerChanged() it crashes.
+    //TODO: FIX Quests are not added to the same village again after previous quest completion.
+    //TODO: FIX Because CurrentSettlement in IssueBase class is requested by OnSettlementOwnerChanged() it crashes. (FIXED)
     // Any method that is calling it will crash the game.
     public class NotableWantRevengeQuest : QuestBase
     {
@@ -51,13 +52,11 @@ namespace PeasantRevenge
 
         [SaveableField(8)]
         Hero _revengerHero;
-        List<event_status> _status = new List<event_status>();
+        List<event_status> _status = new List<event_status>(); // Temporary status during dialog.
         //private event_status pr_event_status = event_status.none;
 
         //[SaveableField(17)]
         PersuasionTask _task;
-
-
 
         private const string revengerPartyNameStart = "Revenger_";
 
@@ -296,6 +295,11 @@ namespace PeasantRevenge
             get { return new TextObject("{=*}Revenger {HERO.LINK} is free."); }
         }
 
+        protected TextObject IssueRevengerWaitNextCaptureText
+        {
+            get { return new TextObject("{=*}Revenger left {HERO.LINK}, and is waiting for another opportunity."); }
+        }
+
         public static bool HeroIsPlayersPrisoner(Hero hero)
         {
             if (hero == null)
@@ -406,8 +410,7 @@ namespace PeasantRevenge
                 {
                     if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                     {
-                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText) &&
-                            !(base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText)))
+                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                         // So revenger will wait until state changes to captured again (actually does not fix because status is changed to "returning home")
                         // TODO: FIX notable returning to follow the party while player succeeded with proof.
                         // Probably need to add log entry "Revenger is waitting until raider is captured again.", but not with the same current capturer.
@@ -448,7 +451,7 @@ namespace PeasantRevenge
                             }
                             else if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
                             {
-                                RevengerStopTraveling();
+                                //let the revenger to follow the hero until the prisoner is released.
                             }
                         }
                         else // Target hero is AI and is other AI prisoner.
@@ -497,7 +500,13 @@ namespace PeasantRevenge
             }
             else
             {
-
+                if (_revengerHero != null)
+                {
+                    if (_revengerHero.IsAlive == false)
+                    {
+                        //TODO: End the quest?
+                    }
+                }
             }
         }
 
@@ -1774,15 +1783,24 @@ namespace PeasantRevenge
         ///         * Player let companion to be executed.
         ///     - When other AI is the raider
         ///         - The raider is killed.
-        ///     - When no AI has been found as target hero
-        ///         - Player let to be executed.
-        ///         * Player let companion to be executed.
+        ///         - When no AI has been found as target hero
+        ///             - Player let to be executed.
+        ///             * Player let companion to be executed.
+        /// - Accusation:   TODO: Notable must be persueded to do execution of the accused hero.
+        ///     - If accusation success:
+        ///         - kill accused 0
+        ///         - kill accused 1
+        ///         - kill accused 2
+        ///         - kill accused 3     
+        ///     - If accusation fail, but have prisoners:
+        ///         - kill prisoner 0
+        ///     - Return to previous meniu - say that dont know who is raider yet
         /// - Pay (raider (player or AI))
         /// - Pay (in place of raider (AI)) // TODO: Need persuation
-        /// * Blame other AI (player or AI) // TODO: Need persuation
-        ///     If player has the blamed hero as prisoner, then player execute the hero.
-        ///     TODO: Notable must be persueded to do execution of the accused hero.
-        /// * Persuade the questGiver or revenger to drop the revenge  // TODO: Need persuation
+        /// - Ask to drop revenge
+        ///     - Player chop the raider
+        ///     - Companion chop the raider
+        ///     * Persuade the questGiver or revenger to drop the revenge  // TODO: Need persuation (actually has persuasion now in top dialog.)
         /// - Abandon the quest
         /// - Return to previous meniu
         /// </summary>
@@ -1969,6 +1987,7 @@ namespace PeasantRevenge
                        ExecuteHero(this.QuestGiver, hero_accused);
                        base.AddLog(IssueSuccessText);
                    }
+                   leave_encounter_and_mission();
                },
                this, 100, null, null);
 
@@ -1996,6 +2015,7 @@ namespace PeasantRevenge
                        ExecuteHero(this.QuestGiver, hero_accused);
                        base.AddLog(IssueSuccessText);
                    }
+                   leave_encounter_and_mission();
                },
                this, 100, null, null);
 
@@ -2023,6 +2043,7 @@ namespace PeasantRevenge
                        ExecuteHero(this.QuestGiver, hero_accused);
                        base.AddLog(IssueSuccessText);
                    }
+                   leave_encounter_and_mission();
                },
                this, 100, null, null);
 
@@ -2050,6 +2071,7 @@ namespace PeasantRevenge
                        ExecuteHero(this.QuestGiver, hero_accused);
                        base.AddLog(IssueSuccessText);
                    }
+                   leave_encounter_and_mission();
                },
                this, 100, null, null);
             /*When method get_prisoner_blamed fails to get the prisoner , we can blame any other prisoner in the target hero party prisoner roster*/
@@ -2075,6 +2097,7 @@ namespace PeasantRevenge
                   base.AddLog(text);
                   ExecuteHero(this.QuestGiver, hero_accused);
                   base.AddLog(IssueSuccessText);
+                  leave_encounter_and_mission();
               },
               this, 100, null, null);
 
@@ -2256,6 +2279,7 @@ namespace PeasantRevenge
                "close_window",
                "{=*}I do not care about your revenge.", () => { if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition())) return false; return true; }, () =>
                {
+                   leave_encounter_and_mission();
                    base.AddLog(IssueCancelText);
                }, this, 100, (out TextObject hintText) =>
                {

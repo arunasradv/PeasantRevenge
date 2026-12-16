@@ -30,6 +30,7 @@ namespace PeasantRevenge
             Village village = base.IssueOwner.HomeSettlement.Village;
             this._targetSettlement = (village != null) ? village.Settlement : null;
             this._targetHero = this._targetSettlement.LastAttackerParty?.LeaderHero;
+            log($"Issue created {IssueOwner.Name} of {IssueOwner.HomeSettlement.Name}");
         }
 
         public override TextObject IssueBriefByIssueGiver
