@@ -123,7 +123,7 @@ namespace PeasantRevenge
         {
             if (!siegeEvent.BesiegedSettlement.BoundVillages.Where(x => x.Name == this.QuestGiver.HomeSettlement.Name).IsEmpty())
             {
-                _disband_quest_giver_party();
+                _disband_revenger_party();
             }
         }
 
@@ -131,7 +131,7 @@ namespace PeasantRevenge
         {
             if (quest == this)
             {
-                _disband_quest_giver_party();
+                _disband_revenger_party();
                 if (_revengerParty != null)
                 {
                     DestroyPartyAction.ApplyForDisbanding(
@@ -400,64 +400,52 @@ namespace PeasantRevenge
 
         private void RevengerTravelProgress()
         {
-            //TODO: fix notable paty not entering the village after disspanded. (Acctually will not need it since we go with revenger party implementation from now on)
-
-
-
-            if (_revengerParty != null && _revengerHero != null && _revengerHero.IsAlive && this.QuestGiver != null && _questGiverTravelStart.IsPast)
+            if (_questGiverTravelStart == null)
             {
-                if (this._targetHero != null && this._targetHero.IsPrisoner && this._targetHero.IsAlive)
+                return;
+            }
+
+            check_revenger_party_not_active();
+
+            check_if_revenger_needs_to_travel();
+
+            if (_questGiverTravelStart.IsPast)
+            {
+                if (this._targetHero != null &&
+                    this._targetHero.PartyBelongedToAsPrisoner != null &&
+                    this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                 {
-                    if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
+                    if (_status == null) //After game load it is null.
                     {
-                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
-                        // So revenger will wait until state changes to captured again (actually does not fix because status is changed to "returning home")
-                        // TODO: FIX notable returning to follow the party while player succeeded with proof.
-                        // Probably need to add log entry "Revenger is waitting until raider is captured again.", but not with the same current capturer.
-                        // If it is the same , peasant could try do it again and maybe fail ?
+                        _status = new List<event_status>();
+                    }
+
+                    if (_status.IsEmpty())// Has not reached any conclusion yet, so revenger want to move to target.
+                    {
+                        RevengerPartyMoveNearTarget(this._targetHero.PartyBelongedToAsPrisoner.MobileParty);
+                    }
+
+                    if (HeroIsPlayersPrisoner(this._targetHero)) // Player has captured the target hero as prisoner - criminal.
+                    {
+                        //_start_conversation(this._targetRaider,base.QuestGiver); // wait until player start conversation
+                    }
+                    else if (this._targetHero.IsHumanPlayerCharacter) // Player is the target hero captured as prisoner by AI hero.
+                    {
+                        if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                         {
-                            _revengerParty.SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
-                            base.AddLog(IssueOwnerTravelingLogText);
+                            // Remember to Add new task after dialogue is completed.
+                            _start_conversation(Hero.MainHero, this._targetHero.PartyBelongedToAsPrisoner.LeaderHero);
+                        }
+                        else if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
+                        {
+                            //let the revenger to follow the hero until the prisoner is released.
                         }
                     }
-                }
-
-
-                {
-                    if (this._targetHero != null &&
-                         this._targetHero.PartyBelongedToAsPrisoner != null &&
-                        this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
+                    else // Target hero is AI and is other AI prisoner.
                     {
-                        if (_status == null) //After game load it is null.
+                        //TODO: add dialog when player tries to talk to the prisoner, when prisoner is still captured by AI - create "Betray revenger branch"
+                        if (_revengerParty != null)
                         {
-                            _status = new List<event_status>();
-                        }
-
-                        if (_status.IsEmpty())// Has not reached any conclusion yet, so revenger want to move to target.
-                        {
-                            RevengerPartyMoveNearTarget(this._targetHero.PartyBelongedToAsPrisoner.MobileParty);
-                        }
-
-                        if (HeroIsPlayersPrisoner(this._targetHero)) // Player has captured the target hero as prisoner - criminal.
-                        {
-                            //_start_conversation(this._targetRaider,base.QuestGiver); // wait until player start conversation
-                        }
-                        else if (this._targetHero.IsHumanPlayerCharacter) // Player is the target hero captured as prisoner by AI hero.
-                        {
-                            if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
-                            {
-                                // Remember to Add new task after dialogue is completed.
-                                _start_conversation(Hero.MainHero, this._targetHero.PartyBelongedToAsPrisoner.LeaderHero);
-                            }
-                            else if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
-                            {
-                                //let the revenger to follow the hero until the prisoner is released.
-                            }
-                        }
-                        else // Target hero is AI and is other AI prisoner.
-                        {
-                            //TODO: add dialog when player tries to talk to the prisoner, when prisoner is still captured by AI - create "Betray revenger branch"
-
                             if (_revengerParty.Position.Distance(this._targetHero.PartyBelongedToAsPrisoner.Position) < 4f) // QuestGiver arrived at prisoner apturer party
                             {
                                 if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
@@ -477,36 +465,213 @@ namespace PeasantRevenge
                                     }
 
                                     CheckLog();
-
+                                }
+                            }
+                        }
+                        else
+                        {
+                            log($"revenger party is null {base.QuestGiver.Name}, while {_targetHero.Name} is prisoner.");
+                        }
+                    }
+                }
+                else
+                {
+                    if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelReturningLogText))
+                    {
+                        if (_revengerParty != null && _revengerHero != null)
+                        {
+                            if (_revengerParty.Position.Distance(base.QuestGiver.HomeSettlement.Position) < 2f)
+                            {
+                                if (_revengerHero.StayingInSettlement != base.QuestGiver.HomeSettlement)
+                                {
+                                    _disband_revenger_party();
                                 }
                             }
                         }
                     }
                     else
                     {
-                        if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelReturningLogText))
+                        if (this._targetHero != null)
                         {
-                            if (_revengerParty.Position.Distance(base.QuestGiver.HomeSettlement.Position) < 2f)
+                            if (this._targetHero.IsHumanPlayerCharacter)
                             {
-                                if (_revengerHero.StayingInSettlement != base.QuestGiver.HomeSettlement)
+                                if (this._targetHero.IsPrisoner)
                                 {
-                                    _disband_quest_giver_party();
+                                    if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty == null)
+                                    {
+                                        if (this._targetHero.CurrentSettlement != null)
+                                        {
+                                            if (_revengerParty != null && _revengerHero != null)
+                                            {
+                                                if (_revengerParty.CurrentSettlement != null)
+                                                {
+                                                    if (_revengerParty.CurrentSettlement == this._targetHero.CurrentSettlement)
+                                                    {
+                                                        //TODO: case where targetHero is prisoner in the settlement and talk directly with revenger
+                                                        //TODO: case where hero comes to the settlement and cares of the revenge
+                                                        //TODO: fix dialog start, if player refuses to talk to the revenger
+                                                        if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
+                                                        {
+                                                            // Remember to Add new task after dialogue is completed.                                                      
+                                                            CampaignMapConversation.OpenConversation(
+                                                            new ConversationCharacterData(Hero.MainHero.CharacterObject, null, false, false, false, false, false, false),
+                                                            new ConversationCharacterData(_revengerHero.CharacterObject, null, false, false, false, false, false, false));
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            else
+                            {
+                                //TODO: prisoner in the settlement is the AI
+                            }
                         }
-                        //TODO: case where targetHero left prisoner state in mobile party (usualy transfered to the settlement...)
                     }
                 }
             }
             else
             {
-                if (_revengerHero != null)
+
+            }
+
+            print_revenger_status();
+            revenger_party_status();
+            print_other_status();
+        }
+
+        private void check_if_revenger_needs_to_travel()
+        {
+            if (_questGiverTravelStart.IsPast)
+            {
+                if (this._targetHero != null && this._targetHero.IsPrisoner && this._targetHero.IsAlive)
                 {
-                    if (_revengerHero.IsAlive == false)
+                    //if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                     {
-                        //TODO: End the quest?
+                        if (_revengerParty == null)
+                        {
+                            _revengerParty = CreateNotableRelativeParty(base.QuestGiver);
+
+                        }
+
+                        if (_revengerParty != null)
+                        {
+                            if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
+                            // So revenger will wait until state changes to captured again (actually does not fix because status is changed to "returning home")
+                            // TODO: FIX notable returning to follow the party while player succeeded with proof.
+                            // Probably need to add log entry "Revenger is waitting until raider is captured again.", but not with the same current capturer.
+                            // If it is the same , peasant could try do it again and maybe fail ?
+                            {
+                                if (this._targetHero.PartyBelongedToAsPrisoner != null)
+                                {
+                                    if (this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
+                                    {
+                                        _revengerParty.SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
+                                        base.AddLog(IssueOwnerTravelingLogText);
+                                    }
+                                    else
+                                    {
+                                        if (this._targetHero.CurrentSettlement != null)
+                                        {
+                                            _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
+                                            base.AddLog(IssueOwnerTravelingLogText);
+                                        }
+                                        else
+                                        {
+                                            log("Cannot set revenger to move to target hero.");
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    if (this._targetHero.CurrentSettlement != null)
+                                    {
+                                        _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
+                                        base.AddLog(IssueOwnerTravelingLogText);
+                                    }
+                                    else
+                                    {
+                                        log("Cannot set revenger to move to target hero.");
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                log("Revenger is traveling");
+                            }
+                        }
                     }
                 }
+            }
+        }
+
+        private void check_revenger_party_not_active()
+        {
+            if (_revengerParty != null)
+            {
+                if (_revengerParty.IsActive == false) // party is disbanded
+                {
+                    if (_revengerParty.CurrentSettlement == null)
+                    {
+                        _revengerParty = null;
+                    }
+                }
+            }
+        }
+
+        private void print_other_status()
+        {
+            if (_questGiverTravelStart.IsPast)
+            {
+                log($"_questGiverTravelStart is past.");
+            }
+        }
+
+        private void revenger_party_status()
+        {
+            if (_revengerParty != null)
+            {
+                if (_revengerParty.IsDisbanding == false)
+                {
+                    log($"_revengerParty: visible {_revengerParty.IsVisible}; active {_revengerParty.IsActive};");
+
+                    if (_revengerParty.CurrentSettlement != null)
+                    {
+                        log($"current settlement {_revengerParty.CurrentSettlement.Name}");
+                    }
+                }
+                else
+                {
+                    log($"_revengerParty is disbanding.");
+                }
+
+            }
+            else
+            {
+                log($"_revengerParty is null {base.QuestGiver.Name}");
+            }
+        }
+
+        private void print_revenger_status()
+        {
+            if (_revengerHero != null)
+            {
+                if (_revengerHero.IsAlive == false)
+                {
+                    log($"revenger is dead, but not null {base.QuestGiver.Name}");
+                }
+
+                if (_revengerHero.CurrentSettlement != null)
+                {
+                    log($"revenger is in {_revengerHero.CurrentSettlement.Name}");
+                }
+
+            }
+            else
+            {
+                log($"revenger is null {base.QuestGiver.Name}");
             }
         }
 
@@ -3913,51 +4078,61 @@ namespace PeasantRevenge
 
         }
 
-        private void _disband_quest_giver_party()
+        private void _disband_revenger_party()
         {
-            if (_revengerParty != null)
+            if (_revengerParty != null && _revengerHero != null)
             {
-                if (_revengerParty.MapEvent == null && !_revengerParty.IsDisbanding) // crash during battle update map event, if not checked
+                if (_revengerParty.IsDisbanding == false)
                 {
-                    log($"Disbanding party of quest giver {_revengerHero.Name}.");
-                    DestroyPartyAction.ApplyForDisbanding(_revengerParty, base.QuestGiver.HomeSettlement);
+                    if (_revengerParty.MapEvent == null) // crash during battle update map event, if not checked
+                    {
+                        DestroyPartyAction.ApplyForDisbanding(_revengerParty, _revengerHero.HomeSettlement);
+                    }
                 }
                 else
                 {
-                    log($"Cannot disband party of quest giver {_revengerHero.Name}, because MapEvent is not null or party is already disbanding.");
+                    log($"Cannot disband party of quest giver , because MapEvent is not null or party is already disbanding.");
                 }
             }
             else
             {
-                log($"Quest giver {_revengerHero.Name} has no party to disband.");
+                if (_revengerHero == null)
+                {
+                    log($"Revenger is null at _disband_revenger_party.");
+                }
+
+                if (_revengerParty == null)
+                {
+                    log($"Revenger party is null at _disband_revenger_party.");
+                }
             }
         }
 
         private void CompleteQuestWithSuccessConsequences()
         {
             log("Completing quest with success consequences.");
-            _disband_quest_giver_party();
+            _disband_revenger_party();
             base.CompleteQuestWithSuccess();
         }
 
         private void CompleteQuestWithFailConsequences()
         {
             log("Completing quest with fail consequences.");
-            _disband_quest_giver_party();
+            _disband_revenger_party();
             base.CompleteQuestWithFail();
         }
 
         private void CompleteQuestWithCancelConsequences()
         {
             log("Completing quest with cancel consequences.");
-            _disband_quest_giver_party();
+            _disband_revenger_party();
             base.CompleteQuestWithCancel();
         }
 
         private void CompleteQuestWithBetrayConsequences()
         {
             log("Completing quest with betrayal consequences.");
-            _disband_quest_giver_party();
+            _disband_revenger_party();
             base.CompleteQuestWithBetrayal();
         }
 
@@ -3995,7 +4170,15 @@ namespace PeasantRevenge
 
         private MobileParty CreateNotableRelativeParty(Hero RelativeSource)
         {
-            _revengerHero = HeroCreator.CreateRelativeNotableHero(RelativeSource);
+            if (_revengerHero == null)
+            {
+                _revengerHero = HeroCreator.CreateRelativeNotableHero(RelativeSource);
+            }
+            else if (_revengerHero.IsAlive == false)
+            {
+                log($"Revenger {_revengerHero.Name} is not alive. Cannot create revenger party.");
+                return null;
+            }
 
             int size = (int)RelativeSource.HomeSettlement.Village.Hearth >= _cfg.values.peasantRevengeMaxPartySize - 1 ?
             _cfg.values.peasantRevengeMaxPartySize - 1 :
