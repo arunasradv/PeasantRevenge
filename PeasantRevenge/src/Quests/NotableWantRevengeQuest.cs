@@ -45,13 +45,17 @@ namespace PeasantRevenge
         private Hero _accusedHeroByTargetHero; // Hero who got accused of the crime by _targetHero   
 
         [SaveableField(6)]
-        MobileParty _revengerParty; // Party of the quest giver (does not contain the noble) who is traveling to the target hero     
+        private MobileParty _revengerParty; // Party of the quest giver (does not contain the noble) who is traveling to the target hero     
 
         [SaveableField(7)]
-        Clan _revengerClan; // Clan of the quest giver (does not contain the noble) who is traveling to the target hero
+        private Clan _revengerClan; // Clan of the quest giver (does not contain the noble) who is traveling to the target hero
 
         [SaveableField(8)]
-        Hero _revengerHero;
+        private Hero _revengerHero; //hero who travels and care for the revenge
+
+        [SaveableField(9)]
+        private string _prevFailRevengeCapturerHeroNames; // Hero name who captured the raider of the village. Used to tell the revenger, if the criminal was captured by different hero.
+
         List<event_status> _status = new List<event_status>(); // Temporary status during dialog.
         //private event_status pr_event_status = event_status.none;
 
@@ -115,8 +119,6 @@ namespace PeasantRevenge
             CampaignEvents.ConversationEnded.AddNonSerializedListener(this, ConversationEnded);
             CampaignEvents.OnQuestCompletedEvent.AddNonSerializedListener(this, QuestCompleted);
             CampaignEvents.OnSiegeEventStartedEvent.AddNonSerializedListener(this, OnSiegeEventStarted);
-
-            //TODO: Add check for player, if player is waitting in settlement, revenger should try to ambush the player... 
         }
 
         private void OnSiegeEventStarted(SiegeEvent siegeEvent)
@@ -143,6 +145,11 @@ namespace PeasantRevenge
                 {
                     DestroyClanAction.Apply(_revengerClan);
                     _revengerClan = null;
+                }
+
+                if (_prevFailRevengeCapturerHeroNames != null)
+                {
+                    _prevFailRevengeCapturerHeroNames = null;
                 }
             }
         }
@@ -202,7 +209,20 @@ namespace PeasantRevenge
         {
             if (UpdateJournalProgress(prisoner, 1))
             {
+                if (string.IsNullOrEmpty(_prevFailRevengeCapturerHeroNames) == false)
+                {
+                    if (party.LeaderHero != null)
+                    {
+                        if (_prevFailRevengeCapturerHeroNames.Contains(party.LeaderHero.GetName().ToString()))
+                        {
+                            log($"Revenger will ignore {party.LeaderHero.GetName()}.");
+                            return; //Preventing revenger to travel to the heroes who do not support the revenge.
+                        }
+                    }
+                }
+
                 RevengerTravelStartCounter();
+
             }
         }
 
@@ -433,10 +453,20 @@ namespace PeasantRevenge
                     {
                         if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                         {
+                            if (string.IsNullOrEmpty(_prevFailRevengeCapturerHeroNames) == false)
+                            {
+                                if (_prevFailRevengeCapturerHeroNames.Contains(this._targetHero.PartyBelongedToAsPrisoner.MobileParty.LeaderHero.GetName().ToString()))
+                                {
+                                    log($"Revenger wait change of the capturer party.");
+                                    return;
+                                }
+                            }
+
                             // Remember to Add new task after dialogue is completed.
                             _start_conversation(Hero.MainHero, this._targetHero.PartyBelongedToAsPrisoner.LeaderHero);
                         }
-                        else if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
+
+                        if (base.JournalEntries.Last().LogText.Equals(IssuePartialSuccessText))
                         {
                             //let the revenger to follow the hero until the prisoner is released.
                         }
@@ -510,12 +540,15 @@ namespace PeasantRevenge
                                                         //TODO: case where targetHero is prisoner in the settlement and talk directly with revenger
                                                         //TODO: case where hero comes to the settlement and cares of the revenge
                                                         //TODO: fix dialog start, if player refuses to talk to the revenger
+
                                                         if (base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                                                         {
+#if false
                                                             // Remember to Add new task after dialogue is completed.                                                      
                                                             CampaignMapConversation.OpenConversation(
                                                             new ConversationCharacterData(Hero.MainHero.CharacterObject, null, false, false, false, false, false, false),
                                                             new ConversationCharacterData(_revengerHero.CharacterObject, null, false, false, false, false, false, false));
+#endif
                                                         }
                                                     }
                                                 }
@@ -534,7 +567,7 @@ namespace PeasantRevenge
             }
             else
             {
-
+                //Revenger is on travel delay
             }
 
             print_revenger_status();
@@ -558,6 +591,8 @@ namespace PeasantRevenge
 
                         if (_revengerParty != null)
                         {
+
+
                             if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                             // So revenger will wait until state changes to captured again (actually does not fix because status is changed to "returning home")
                             // TODO: FIX notable returning to follow the party while player succeeded with proof.
@@ -575,6 +610,7 @@ namespace PeasantRevenge
                                     {
                                         if (this._targetHero.CurrentSettlement != null)
                                         {
+                                            log($"Moving to the settlement (1) {this._targetHero.CurrentSettlement.Name}");
                                             _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
                                             base.AddLog(IssueOwnerTravelingLogText);
                                         }
@@ -588,6 +624,7 @@ namespace PeasantRevenge
                                 {
                                     if (this._targetHero.CurrentSettlement != null)
                                     {
+                                        log($"Moving to the settlement (2) {this._targetHero.CurrentSettlement.Name}");
                                         _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
                                         base.AddLog(IssueOwnerTravelingLogText);
                                     }
@@ -599,11 +636,26 @@ namespace PeasantRevenge
                             }
                             else
                             {
-                                log("Revenger is traveling");
+                                float distance = this._targetHero.GetCampaignPosition().Distance(_revengerParty.GetPosition2D);
+                                log($"Revenger is traveling ({distance})");
+
+                                if (this._targetHero.PartyBelongedToAsPrisoner != null)
+                                {
+                                    if (this._targetHero.PartyBelongedToAsPrisoner.MobileParty == null)
+                                    {
+                                        log("Target hero party is gone.");
+                                        //TODO: Fix if previously was folowing the mobile party , revenger should switch to the settlement
+                                    }
+                                }
+
                             }
                         }
                     }
                 }
+            }
+            else
+            {
+                //Revenger is on travel delay
             }
         }
 
@@ -2830,6 +2882,7 @@ namespace PeasantRevenge
            () => { return (CheckConditions(Hero.OneToOneConversationHero, QuestGiver, _cfg.values.ai.lordTraitsApprovePeasantsPower) == false); },
            () =>
            {
+               AddHeroIntoRevengerIgnoreList(Hero.OneToOneConversationHero);
                _status.Add(event_status.criminal_has_proof_success);
                TextObject text = IssueProofAskedText;
                StringHelpers.SetCharacterProperties("HERO", Hero.OneToOneConversationHero.CharacterObject, text);
@@ -3058,6 +3111,7 @@ namespace PeasantRevenge
 
         private void proof_persuade_success_on_consequence()
         {
+            AddHeroIntoRevengerIgnoreList(Hero.OneToOneConversationHero);
             _status.Add(event_status.criminal_has_proof_success);
             TextObject text = IssueProofAskedText;
             StringHelpers.SetCharacterProperties("HERO", Hero.OneToOneConversationHero.CharacterObject, text);
@@ -4321,5 +4375,24 @@ namespace PeasantRevenge
             return mp;
         }
         #endregion //quest_party
+
+        private void AddHeroIntoRevengerIgnoreList(Hero hero)
+        {
+            if (string.IsNullOrEmpty(_prevFailRevengeCapturerHeroNames))
+            {
+                _prevFailRevengeCapturerHeroNames = hero.GetName().ToString();
+
+                log($"Revenger failed the revenge with {hero.GetName()}.");
+            }
+            else
+            {
+                if (_prevFailRevengeCapturerHeroNames.Contains(hero.GetName().ToString()) == false)
+                {
+                    _prevFailRevengeCapturerHeroNames += hero.GetName().ToString() + ";";
+
+                    log($"Revenger failed the revenge with {hero.GetName()}.");
+                }
+            }
+        }
     }
 }
