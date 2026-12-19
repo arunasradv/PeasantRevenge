@@ -379,6 +379,7 @@ namespace PeasantRevenge
                 {
                     base.AddLog(IssueOwnerTravelReturningLogText);
                 }
+
                 _revengerParty.IgnoreForHours(2f);
                 _revengerParty.SetMoveGoToSettlement(_targetSettlement, MobileParty.NavigationType.Default, false);
             }
@@ -581,50 +582,33 @@ namespace PeasantRevenge
             {
                 if (this._targetHero != null && this._targetHero.IsPrisoner && this._targetHero.IsAlive)
                 {
-                    //if (this._targetHero.PartyBelongedToAsPrisoner != null && this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
+
+
+                    if (_revengerParty == null)
                     {
-                        if (_revengerParty == null)
+                        _revengerParty = CreateNotableRelativeParty(base.QuestGiver);
+                    }
+                    else
+                    {
+
+                    }
+
+                    if (_revengerParty != null)
+                    {
+                        if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
                         {
-                            _revengerParty = CreateNotableRelativeParty(base.QuestGiver);
-
-                        }
-
-                        if (_revengerParty != null)
-                        {
-
-
-                            if (!base.JournalEntries.Last().LogText.Equals(IssueOwnerTravelingLogText))
-                            // So revenger will wait until state changes to captured again (actually does not fix because status is changed to "returning home")
-                            // TODO: FIX notable returning to follow the party while player succeeded with proof.
-                            // Probably need to add log entry "Revenger is waitting until raider is captured again.", but not with the same current capturer.
-                            // If it is the same , peasant could try do it again and maybe fail ?
+                            if (this._targetHero.PartyBelongedToAsPrisoner != null)
                             {
-                                if (this._targetHero.PartyBelongedToAsPrisoner != null)
+                                if (this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
                                 {
-                                    if (this._targetHero.PartyBelongedToAsPrisoner.MobileParty != null)
-                                    {
-                                        _revengerParty.SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
-                                        base.AddLog(IssueOwnerTravelingLogText);
-                                    }
-                                    else
-                                    {
-                                        if (this._targetHero.CurrentSettlement != null)
-                                        {
-                                            log($"Moving to the settlement (1) {this._targetHero.CurrentSettlement.Name}");
-                                            _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
-                                            base.AddLog(IssueOwnerTravelingLogText);
-                                        }
-                                        else
-                                        {
-                                            log("Cannot set revenger to move to target hero.");
-                                        }
-                                    }
+                                    _revengerParty.SetMoveEscortParty(this._targetHero.PartyBelongedToAsPrisoner.MobileParty, MobileParty.NavigationType.All, false);
+                                    base.AddLog(IssueOwnerTravelingLogText);
                                 }
                                 else
                                 {
                                     if (this._targetHero.CurrentSettlement != null)
                                     {
-                                        log($"Moving to the settlement (2) {this._targetHero.CurrentSettlement.Name}");
+                                        log($"Moving to the settlement (1) {this._targetHero.CurrentSettlement.Name}");
                                         _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
                                         base.AddLog(IssueOwnerTravelingLogText);
                                     }
@@ -636,18 +620,36 @@ namespace PeasantRevenge
                             }
                             else
                             {
-                                float distance = this._targetHero.GetCampaignPosition().Distance(_revengerParty.GetPosition2D);
-                                log($"Revenger is traveling ({distance})");
-
-                                if (this._targetHero.PartyBelongedToAsPrisoner != null)
+                                if (this._targetHero.CurrentSettlement != null)
                                 {
-                                    if (this._targetHero.PartyBelongedToAsPrisoner.MobileParty == null)
+                                    log($"Moving to the settlement (2) {this._targetHero.CurrentSettlement.Name}");
+                                    _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
+                                    base.AddLog(IssueOwnerTravelingLogText);
+                                }
+                                else
+                                {
+                                    log("Cannot set revenger to move to target hero.");
+                                }
+                            }
+                        }
+                        else
+                        {
+                            float distance = this._targetHero.GetCampaignPosition().Distance(_revengerParty.GetPosition2D);
+                            log($"Revenger distance to {this._targetHero.Name} is {(int)distance} ");
+
+                            if (this._targetHero.PartyBelongedToAsPrisoner != null)
+                            {
+                                if (this._targetHero.PartyBelongedToAsPrisoner.MobileParty == null)
+                                {
+                                    if (this._targetHero.IsPrisoner)
                                     {
-                                        log("Target hero party is gone.");
-                                        //TODO: Fix if previously was folowing the mobile party , revenger should switch to the settlement
+                                        if (this._targetHero.CurrentSettlement != null)
+                                        {
+                                            log($"Moving to the settlement (3) {this._targetHero.CurrentSettlement.Name}");
+                                            _revengerParty.SetMoveGoToSettlement(this._targetHero.CurrentSettlement, MobileParty.NavigationType.All, false);
+                                        }
                                     }
                                 }
-
                             }
                         }
                     }
@@ -713,6 +715,16 @@ namespace PeasantRevenge
                 if (_revengerHero.IsAlive == false)
                 {
                     log($"revenger is dead, but not null {base.QuestGiver.Name}");
+
+                    if (_revengerParty.IsMoving)
+                    {
+                        log($"revenger is moving");
+                    }
+
+                    if (_revengerParty.IsEngaging)
+                    {
+                        log($"revenger is engaging");
+                    }
                 }
 
                 if (_revengerHero.CurrentSettlement != null)
@@ -4243,6 +4255,7 @@ namespace PeasantRevenge
             CharacterObject villager = RelativeSource.Culture.Villager;
             TroopRoster troopRoster = new TroopRoster(mobileParty.Party);
             mobileParty.Party.SetCustomName(new TextObject(_cfg.values.revengerPartyName));
+            mobileParty.Party.SetCustomOwner(_revengerHero);
             troopRoster.AddToCounts(_revengerHero.CharacterObject, 1, true, 0, 0, true, -1);
             troopRoster.AddToCounts(villager, size, false, 0, 0, true, -1);
             mobileParty.InitializeMobilePartyAtPosition(troopRoster, new TroopRoster(mobileParty.Party), _revengerHero.HomeSettlement.Position);
@@ -4257,6 +4270,7 @@ namespace PeasantRevenge
             //mobileParty.IgnoreForHours(_cfg.values.peasantRevengeTimeoutInDays*24f*10f); //if not ignored, ai can kill them and notable will respawn in the village
             mobileParty.Ai.SetDoNotMakeNewDecisions(true);
             mobileParty.Party.SetVisualAsDirty();
+
             mobileParty.Aggressiveness = 0f;
             return mobileParty;
 
