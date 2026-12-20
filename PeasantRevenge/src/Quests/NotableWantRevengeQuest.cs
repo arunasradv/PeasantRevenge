@@ -1431,6 +1431,11 @@ namespace PeasantRevenge
             return Hero.OneToOneConversationHero == base.QuestGiver;
         }
 
+        private bool RevengerOrQuestGiverDialogCondition()
+        {
+            return Hero.OneToOneConversationHero == this._revengerHero || Hero.OneToOneConversationHero == base.QuestGiver;
+        }
+
         private bool NotableCancelDialogCondition()
         {
             return (Hero.OneToOneConversationHero == base.QuestGiver &&
@@ -1647,7 +1652,7 @@ namespace PeasantRevenge
 
                  MBTextManager.SetTextVariable("ISSUE_QUEST_START_QGIVER_OFFER_START", text);
 
-                 return this.NotableDialogCondition();
+                 return this.RevengerOrQuestGiverDialogCondition();
              },
               () => { this.QuestAcceptedConsequences(); },
               this, 100, null, null, null);
@@ -1655,27 +1660,27 @@ namespace PeasantRevenge
             this.DiscussDialogFlow = DialogFlow.CreateDialogFlow("quest_discuss", 100);
 
             this.DiscussDialogFlow.AddDialogLine(
-              "quest_discuss_notable_revenge_quest_notable_start",
+              "quest_discuss_notable_revenge_quest_notable_start_0",
               "quest_discuss",
               "quest_discuss_notable_revenge_quest_pl_options",
               "{=*}How are you dealing with my problem?[if:convo_delighted][ib:hip]",
               () =>
             {
                 bool AICompletedTheQuest = base.JournalEntries.Any(x => x.LogText.Equals(IssueAICompletedTheQuestText));
-                return this.NotableDialogCondition() && !AICompletedTheQuest;
+                return this.RevengerOrQuestGiverDialogCondition() && !AICompletedTheQuest;
             },
               null,
               this, 100, null, null, null);
 
             this.DiscussDialogFlow.AddDialogLine(
-              "quest_discuss_notable_revenge_quest_notable_start",
+              "quest_discuss_notable_revenge_quest_notable_start_1",
               "quest_discuss",
               "quest_discuss_notable_revenge_quest_pl_options",
               "{=*}The issue is already solved by me.[if:convo_disbelief][ib:hip]",
             () =>
             {
                 bool AICompletedTheQuest = base.JournalEntries.Any(x => x.LogText.Equals(IssueAICompletedTheQuestText));
-                return this.NotableDialogCondition() && AICompletedTheQuest;
+                return this.RevengerOrQuestGiverDialogCondition() && AICompletedTheQuest;
             },
               null,
               this, 100, null, null, null);
@@ -1688,7 +1693,7 @@ namespace PeasantRevenge
                 () =>
                 {
                     bool AICompletedTheQuest = base.JournalEntries.Any(x => x.LogText.Equals(IssueAICompletedTheQuestText));
-                    return this.NotableDialogCondition() && AICompletedTheQuest;
+                    return this.RevengerOrQuestGiverDialogCondition() && AICompletedTheQuest;
                 },
                 () =>
                 {
@@ -1704,7 +1709,7 @@ namespace PeasantRevenge
                 () =>
                 {
                     bool AICompletedTheQuest = base.JournalEntries.Any(x => x.LogText.Equals(IssueAICompletedTheQuestText));
-                    return this.NotableDialogCondition() && !AICompletedTheQuest;
+                    return this.RevengerOrQuestGiverDialogCondition() && !AICompletedTheQuest;
                 },
                 null, this, 100, null, null, null);
 
@@ -1713,7 +1718,7 @@ namespace PeasantRevenge
                 "quest_discuss_notable_revenge_quest_pl_options",
                 "peasant_revenge_discuss_fate_start",
                 "{=*}Let's discuss it.",
-                () => { return this.NotableDialogCondition(); },
+                () => { return this.RevengerOrQuestGiverDialogCondition(); },
                 null, this, 100, null, null, null);
 
             this.DiscussDialogFlow.AddPlayerLine(
@@ -1721,7 +1726,7 @@ namespace PeasantRevenge
                "quest_discuss_notable_revenge_quest_pl_options",
                "quest_discuss_notable_revenge_quest_re_answer_2",
                "{=*}I need to check something actually.",
-               () => { return this.NotableDialogCondition(); },
+               () => { return this.RevengerOrQuestGiverDialogCondition(); },
                null, this, 100, null, null, null);
 
             this.DiscussDialogFlow.AddDialogLine(
@@ -1729,7 +1734,7 @@ namespace PeasantRevenge
              "quest_discuss_notable_revenge_quest_re_answer_1",
              "close_window",
              "{=*}That's very good to hear![if:convo_merry]",
-            () => { return this.NotableDialogCondition(); },
+            () => { return this.RevengerOrQuestGiverDialogCondition(); },
              null,
              this, 100, null, null, null);
 
@@ -1741,7 +1746,7 @@ namespace PeasantRevenge
             () =>
             {
                 bool AICompletedTheQuest = base.JournalEntries.Any(x => x.LogText.Equals(IssueAICompletedTheQuestText));
-                return this.NotableDialogCondition() && AICompletedTheQuest;
+                return this.RevengerOrQuestGiverDialogCondition() && AICompletedTheQuest;
             },
             null,
             this, 100, null, null, null);
@@ -1754,7 +1759,7 @@ namespace PeasantRevenge
             () =>
             {
                 bool AICompletedTheQuest = base.JournalEntries.Any(x => x.LogText.Equals(IssueAICompletedTheQuestText));
-                return this.NotableDialogCondition() && !AICompletedTheQuest;
+                return this.RevengerOrQuestGiverDialogCondition() && !AICompletedTheQuest;
             },
             null,
             this, 100, null, null, null);
@@ -2053,7 +2058,7 @@ namespace PeasantRevenge
                "{=*}What do we need to discuss here?[if:convo_shocked]",
                 () =>
                 {
-                    return RevengerDialogCondition() || NotableDialogCondition();
+                    return this.RevengerOrQuestGiverDialogCondition();
                 }, null,
                this, 100, null, null, null);
             /*RAIDER DIE*/
@@ -2351,6 +2356,109 @@ namespace PeasantRevenge
                    return false;
                return true;
            }, null, this, 100, null, null, null);
+
+            /*BLAME COMPANION*/
+
+            this.DiscussDialogFlow.AddPlayerLine(
+               "peasant_revenge_discuss_fate_pl_options_blame_companion",
+               "peasant_revenge_discuss_fate_pl_options",
+               "peasant_revenge_discuss_fate_pl_blame_companion",
+               "{=*}Shame on my clan for failing to defend your village. Let me punish those responsible for this.",
+               () =>
+               {
+                   if (_targetHero == null)
+                       return false;
+
+                   if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
+                       return false;
+                   StringHelpers.SetCharacterProperties("TARGET_HERO", this._targetHero.CharacterObject);
+                   return true;
+               },
+               null, this, 100, (out TextObject hintText) =>
+               {
+
+                   hintText = new TextObject("{=*} Blame your clan member.");
+                   return true;
+               }, null, null);
+
+            this.DiscussDialogFlow.AddDialogLine(
+            "peasant_revenge_discuss_fate_pl_blame_companion_who",
+            "peasant_revenge_discuss_fate_pl_blame_companion",
+            "peasant_revenge_discuss_fate_pl_blame_companion_options",
+            "{=*}Who is then?[if:convo_furious]", () =>
+            {
+                if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
+                    return false;
+                return true;
+            },
+            null,
+            this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+            "peasant_revenge_discuss_fate_pl_blame_companion_options_0",
+            "peasant_revenge_discuss_fate_pl_blame_companion_options",
+            "close_window",
+            "{=*}{accusedC0.NAME}",
+            () =>
+            {
+                if (_targetHero == null)
+                    return false;
+                if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition()))
+                    return false;
+
+                Hero hero_accused = get_companion_blamed(Hero.MainHero, 0);
+
+                if (hero_accused != null)
+                {
+                    log("No hero to accuse.");
+                    StringHelpers.SetCharacterProperties($"accusedC{0}", hero_accused.CharacterObject);
+                    return true;
+                }
+                else
+                {
+                    return false;
+                }
+            },
+            () =>
+            {
+                Hero hero_accused = get_companion_blamed(Hero.MainHero, 0);
+                TextObject text = new TextObject("{=*}You blamed {accusedC0.LINK} for the failure to defend the peasants.");
+                StringHelpers.SetCharacterProperties($"accusedC{0}", hero_accused.CharacterObject, text);
+                base.AddLog(text);
+                if (IsQuestGiverHero(this.QuestGiver))
+                {
+                    ExecuteHero(this.QuestGiver, hero_accused);
+                }
+                else if (RevengerDialogCondition())
+                {
+                    ExecuteHero(this._revengerHero, hero_accused);
+                }
+                base.AddLog(IssueSuccessText);
+                leave_encounter_and_mission();
+            },
+            this, 100, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+                    "peasant_revenge_discuss_fate_pl_blame_companion_options_nr",
+                    "peasant_revenge_discuss_fate_pl_blame_companion_options",
+                    "peasant_revenge_discuss_fate_start",
+                    "{=*}I will find out soon.", () =>
+                    {
+                        if (!RevengerDialogCondition())
+                            return false;
+                        return true;
+                    }, null, this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddPlayerLine(
+              "peasant_revenge_discuss_fate_pl_blame_companion_options_n",
+              "peasant_revenge_discuss_fate_pl_blame_companion_options",
+              "quest_discuss",
+              "{=*}I will find out soon.", () =>
+              {
+                  if (!IsQuestGiverHero(this.QuestGiver))
+                      return false;
+                  return true;
+              }, null, this, 100, null, null, null);
 
             /*DROP REVENGE
             TODO: if player met the party and demand the drop revenge while player's party is lower strength, peasand should attack.
@@ -3953,6 +4061,28 @@ namespace PeasantRevenge
             }
 
             return reparation_is_ccepted;
+        }
+
+        private Hero get_companion_blamed(Hero hero, int index)
+        {
+            int N = hero.PartyBelongedTo.MemberRoster.Count;
+
+            var companions = hero.Clan.Companions.Where((x) =>
+                  x != null &&
+                  x.Clan != null &&
+                  x != hero &&
+                  x.Clan == hero.Clan &&
+                  x.PartyBelongedTo != null &&
+                  x.PartyBelongedTo == hero.PartyBelongedTo);
+
+            if (companions != null && !companions.IsEmpty())
+            {
+                if (companions.Count() > index)
+                {
+                    return companions.ElementAt(index);
+                }
+            }
+            return null;
         }
 
         /// <summary>
