@@ -76,7 +76,11 @@ namespace PeasantRevenge
             this._targetHero = targetRaider;
             this._revengerParty = CreateNotableRelativeParty(base.QuestGiver);
             base.AddTrackedObject(_revengerHero);
-            base.AddTrackedObject(base.QuestGiver);
+            //base.AddTrackedObject(base.QuestGiver);
+            if (this._targetHero != null && _targetHero.IsHumanPlayerCharacter == false)
+            {
+                base.AddTrackedObject(this._targetHero);
+            }
             this.SetDialogs();
             base.InitializeQuestOnCreation();
         }
@@ -1614,6 +1618,7 @@ namespace PeasantRevenge
             NotCapturedRaiderDialogFlow = null;
             PlayerAccuseHeroPersuasionDialogFlow = null;
             PlayerDiscussRevengerDemandsDialogFlow = null;
+            PlayerDiscussNotGuiltyProofDialogFlow = null;
         }
 
         protected override void SetDialogs()
@@ -1776,6 +1781,7 @@ namespace PeasantRevenge
         /// * 
         /// If hero is prisoner of other AI hero party:
         /// If hero is prisoner in the prison:
+        /// When multiple revenge quests target the same hero, only the first active quest owns these dialogue options.
         /// </summary>
         /// <returns></returns>
         private void GetNotCapturedRaiderDialogFlow()
@@ -1835,6 +1841,11 @@ namespace PeasantRevenge
                 "{TALK_TO_CAPTURED_RAIDER_START}",
                 () =>
                 {
+                    if (!IsTargetHero(this._targetHero))
+                    {
+                        return false;
+                    }
+
                     if (this._targetHero != null)
                     {
                         if (Hero.OneToOneConversationHero != this._targetHero)
@@ -1884,6 +1895,11 @@ namespace PeasantRevenge
             "{TALK_TO_CAPTURED_RAIDER_START}",
             () =>
             {
+                if (!IsTargetHero(this._targetHero))
+                {
+                    return false;
+                }
+
                 if (this._targetHero != null)
                 {
                     if (Hero.OneToOneConversationHero != this._targetHero)
@@ -1909,7 +1925,59 @@ namespace PeasantRevenge
                             {
                                 text = new TextObject("{=*}You are in big trouble.");
                             }
+                            log($"Setting 2 {this._targetSettlement.Name}");
+                            MBTextManager.SetTextVariable("TALK_TO_CAPTURED_RAIDER_START", text);
+                            return true;
+                        }
+                        else
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else
+                {
+                    return false;
+                }
+            }, null, this, 120, null, null, null);
 
+            NotCapturedRaiderDialogFlow.AddPlayerLine(
+            "peasant_revenge_talk_to_captured_start_known_targethero_not_prisoner",
+            "hero_main_options",
+            "peasant_revenge_talk_to_captured_hero_reaction_0",
+            "{TALK_TO_CAPTURED_RAIDER_START}",
+            () =>
+            {
+                if (!IsTargetHero(this._targetHero))
+                {
+                    return false;
+                }
+
+                if (this._targetHero != null)
+                {
+                    if (Hero.OneToOneConversationHero != this._targetHero)
+                    {
+                        return false;
+                    }
+                    else
+                    {
+                        if (this._targetHero.CharacterObject.IsPlayerCharacter == false &&
+                            this._targetHero.IsPrisoner == false &&
+                            Hero.OneToOneConversationHero == this._targetHero)
+                        {
+                            TextObject text = new TextObject("{=*}It is time for {QUEST_GIVER.NAME}'s revenge!");/*For identifying the unknown cases*/
+
+                            text.SetCharacterProperties("QUEST_GIVER", QuestGiver.CharacterObject);
+
+                            if (this._targetHero.PartyBelongedTo != null && this._targetHero.PartyBelongedToAsPrisoner == null) /*hero is with party and not prisoner*/
+                            {
+                                text = new TextObject("{=*}" + $"I have complaints from the village {this._targetSettlement.Name} you recently attacked.");
+                            }
+                            else if (this._targetHero.PartyBelongedToAsPrisoner != null) /*Target hero is prisoner*/
+                            {
+                                text = new TextObject("{=*}You are in big trouble.");
+                            }
+                            log($"Setting 3 {this._targetSettlement.Name}");
                             MBTextManager.SetTextVariable("TALK_TO_CAPTURED_RAIDER_START", text);
                             return true;
                         }
@@ -1952,13 +2020,22 @@ namespace PeasantRevenge
             null,
             this, 100, null, null, null);
 
+            NotCapturedRaiderDialogFlow.AddDialogLine(
+            "peasant_revenge_talk_to_captured_hero_reaction_3_id",
+            "peasant_revenge_talk_to_captured_hero_reaction_0",
+            "peasant_revenge_talk_to_captured_hero_reaction_pl_options",
+            "{=*}Cha! Why does it matter?[if:convo_mocking_teasing]",
+            () => { return this._targetHero != null && this._targetHero.IsPrisoner == false && IsTargetHero(this._targetHero); },
+            null,
+            this, 100, null, null, null);
+
             /*TODO: Talk with target hero how hero could pay reparation...*/
             NotCapturedRaiderDialogFlow.AddPlayerLine(
                "peasant_revenge_talk_to_captured_hero_reaction_pl_options_0",
                "peasant_revenge_talk_to_captured_hero_reaction_pl_options",
                "close_window",
                "{=*}Nothing important...",
-               () => { return (Hero.OneToOneConversationHero == this._targetHero); },
+               () => { return IsTargetHero(this._targetHero); },
                () => { leave_encounter_and_mission(); }, this, 100, (out TextObject hintText) =>
                {
                    hintText = new TextObject("{=*} Leave conversation.");
@@ -1970,7 +2047,7 @@ namespace PeasantRevenge
                   "peasant_revenge_talk_to_captured_hero_reaction_pl_options",
                   "peasant_revenge_talk_to_captured_hero_answer_options",
                   "{=*}It is very serious mater.",
-                  () => { return (Hero.OneToOneConversationHero == this._targetHero); },
+                  () => { return IsTargetHero(this._targetHero); },
                   () => { /*TODO: should change player's trait exp on used option here.*/ },
                   this, 100, (out TextObject hintText) =>
                   {
@@ -1979,6 +2056,23 @@ namespace PeasantRevenge
                   }, null, null);
 
             /*TODO: make answer dependant on persuation - traits, relations, status*/
+            /*WHEN IN THE CASTLE*/
+            NotCapturedRaiderDialogFlow.AddDialogLine(
+             "peasant_revenge_talk_to_captured_hero_answer_options_in_settlement",
+             "peasant_revenge_talk_to_captured_hero_answer_options",
+             "hero_main_options",
+             "{=*}The peasants can bang their heads into castle walls now! I'm untouchable to their filthy hands![if:convo_huge_smile]",
+              () =>
+              {
+                  bool in_the_castle = (this._targetHero.CurrentSettlement != null &&
+                                            this._targetHero.CurrentSettlement.IsCastle);
+
+                  return in_the_castle && IsTargetHero(this._targetHero);
+              },
+             null,
+             this, 100, null, null, null);
+
+
             NotCapturedRaiderDialogFlow.AddDialogLine(
              "peasant_revenge_talk_to_captured_hero_answer_options_agree_0",
              "peasant_revenge_talk_to_captured_hero_answer_options",
@@ -2013,13 +2107,13 @@ namespace PeasantRevenge
         /// discussing the quest progress with the raider or quest giver
         /// - Let kill the raider (player or AI)
         ///     - When player is the raider
-        ///         - Player let to be executed.
-        ///         * Player let companion to be executed.
+        ///         - Player let to be executed.         
         ///     - When other AI is the raider
         ///         - The raider is killed.
         ///         - When no AI has been found as target hero
         ///             - Player let to be executed.
-        ///             * Player let companion to be executed.
+        /// - Execute the companion as resposible for not defending the village
+        ///     - Player let companion to be executed. TODO: Need persuation
         /// - Accusation:   TODO: Notable must be persueded to do execution of the accused hero.
         ///     - If accusation success:
         ///         - kill accused 0
@@ -2614,7 +2708,7 @@ namespace PeasantRevenge
                "peasant_revenge_discuss_fate_pl_options_abandon",
                "peasant_revenge_discuss_fate_pl_options",
                "close_window",
-               "{=*}I do not care about your revenge.", () => { if (!(IsQuestGiverHero(this.QuestGiver) || RevengerDialogCondition())) return false; return true; }, () =>
+               "{=*}I do not care about your revenge.", () => { return RevengerDialogCondition() || IsQuestGiverHero(this.QuestGiver); }, () =>
                {
                    leave_encounter_and_mission();
                    base.AddLog(IssueCancelText);
@@ -2649,7 +2743,7 @@ namespace PeasantRevenge
                      return false;
                  if (this._targetHero == null)
                      return false;
-                 return true; //hero_would_accept_reparation_from_criminal(this.QuestGiver, this._targetHero);
+                 return RevengerDialogCondition() || IsQuestGiverHero(this.QuestGiver); //hero_would_accept_reparation_from_criminal(this.QuestGiver, this._targetHero);
              },
              () =>
              {
@@ -2667,7 +2761,7 @@ namespace PeasantRevenge
            "{=*}Revenge!.[if:convo_mocking_revenge]",
            () =>
            {
-               return true;
+               return RevengerDialogCondition() || IsQuestGiverHero(this.QuestGiver);
            },
           null, this, 100, null, null, null);
 
@@ -3875,16 +3969,18 @@ namespace PeasantRevenge
 
         private bool IsTargetHero(Hero hero)
         {
-
-            if (_targetHero == null)
+            if (_targetHero == null || hero != _targetHero || Hero.OneToOneConversationHero != _targetHero)
                 return false;
 
-            if (Hero.OneToOneConversationHero == null)
+            foreach (QuestBase quest in Campaign.Current.QuestManager.Quests)
             {
-                return false;
+                if (quest is NotableWantRevengeQuest revengeQuest && revengeQuest._targetHero == _targetHero)
+                {
+                    return ReferenceEquals(revengeQuest, this);
+                }
             }
 
-            return hero == Hero.OneToOneConversationHero;
+            return false;
         }
 
         private void leave_encounter_and_mission()
