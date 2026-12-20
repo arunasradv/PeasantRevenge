@@ -528,6 +528,14 @@ namespace PeasantRevenge
                     {
                         if (this._targetHero != null)
                         {
+                            if (this._targetHero.IsAlive == false)
+                            {
+                                //base.AddLog(IssueOwnerTravelReturningLogText);
+                                //TODO: target is dead, revenger my go for another target.
+                                //Do not return to willage (cannot access the dialog so quest is stuck.)
+                                //Maybe should just add cancel the quest.
+                            }
+
                             if (this._targetHero.IsHumanPlayerCharacter)
                             {
                                 if (this._targetHero.IsPrisoner)
@@ -2112,6 +2120,7 @@ namespace PeasantRevenge
         ///         - The raider is killed.
         ///         - When no AI has been found as target hero
         ///             - Player let to be executed.
+        /// * Persuade to continue the revenge against the criminal's clan, when the target hero died , but not by revenger's influence.
         /// - Execute the companion as resposible for not defending the village
         ///     - Player let companion to be executed. TODO: Need persuation
         /// - Accusation:   TODO: Notable must be persueded to do execution of the accused hero.
@@ -2132,7 +2141,10 @@ namespace PeasantRevenge
         /// - Abandon the quest
         /// - Return to previous meniu
         /// </summary>
-        /// TODO: fix crash when encountered quest pary which is now enemy and map event is deciding
+        /// TODO: fix ,When target hero died raider is stuck.
+        ///         Maybe add dialogue for peasant i.e.: "Batard died before I could!... Maybe someone else should die/pay because of it."
+        /// TODO: fix the crash when encountered quest pary which is now enemy and map event is deciding
+        /// TODO: if criminal is the king of the peasant dialogue maybe should be different.
         ///  if party should join battle.
         /// <returns></returns>
         private void PlayerDecideTheFateOfRaidersDialogFlow()
@@ -2152,9 +2164,22 @@ namespace PeasantRevenge
                "{=*}What do we need to discuss here?[if:convo_shocked]",
                 () =>
                 {
-                    return this.RevengerOrQuestGiverDialogCondition();
+                    return this.RevengerOrQuestGiverDialogCondition() && _targetHero.IsAlive == true;
                 }, null,
                this, 100, null, null, null);
+
+            this.DiscussDialogFlow.AddDialogLine(
+               "peasant_revenge_discuss_fate_start_id_2",
+               "peasant_revenge_discuss_fate_start",
+               "peasant_revenge_discuss_fate_pl_options",
+               "{=*}The criminal managed to die early. Who will pay me now?[if:convo_confused_annoyed]",
+                () =>
+                {
+                    return this.RevengerOrQuestGiverDialogCondition() && _targetHero.IsAlive == false;
+                }, null,
+               this, 100, null, null, null);
+            //TODO: player should offer to choose different victim of the revenge (criminal's clan members...) - persuation
+
             /*RAIDER DIE*/
             this.DiscussDialogFlow.AddPlayerLine(
                 "peasant_revenge_discuss_fate_pl_options_raider_kill",
@@ -2749,6 +2774,7 @@ namespace PeasantRevenge
              {
                  _pay_reparation(this._targetHero, base.QuestGiver);
                  base.AddLog(IssueSuccessText);
+                 leave_encounter_and_mission();
              }, this, 100, null, null, null);
 
             /*THE END 1*/
@@ -2769,7 +2795,7 @@ namespace PeasantRevenge
             "peasant_revenge_discuss_fate_raider_killed_success_1_pl_options_0",
             "peasant_revenge_discuss_fate_raider_killed_success_pl_option",
             "close_window",
-            "{=*}...", () => { return true; }, () =>
+            "{=*}...", () => { return RevengerDialogCondition() || IsQuestGiverHero(this.QuestGiver); }, () =>
             {
                 leave_encounter_and_mission();
 
